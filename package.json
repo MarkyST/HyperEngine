@@ -1,0 +1,59 @@
+{
+  "name": "@hyperchart/hyper-engine",
+  "version": "1.0.0",
+  "description": "High-performance, zero-dependency Canvas 2D financial charting engine built to replace TradingView Lightweight Charts (4 decoupled HiDPI layers, columnar Float64 storage, M4 LOD pyramid).",
+  "type": "module",
+  "main": "./dist/index.cjs",
+  "module": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js",
+      "require": "./dist/index.cjs"
+    }
+  },
+  "files": [
+    "dist",
+    "README.md",
+    "LICENSE"
+  ],
+  "keywords": [
+    "chart",
+    "financial-charts",
+    "candlestick",
+    "tradingview",
+    "lightweight-charts-alternative",
+    "canvas",
+    "ohlc",
+    "trading",
+    "hyperengine",
+    "m4-lod",
+    "typescript"
+  ],
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/mkytbf-sketch/HyperEngine.git"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "prepare": "npm run build",
+    "build": "npm run clean && npm run build:bundle && npm run build:types",
+    "build:bundle": "esbuild src/index.ts --bundle --format=esm --target=es2022 --sourcemap --outfile=dist/index.js && esbuild src/index.ts --bundle --format=esm --target=es2022 --minify --outfile=dist/index.min.js && esbuild src/index.ts --bundle --format=cjs --target=es2022 --sourcemap --outfile=dist/index.cjs",
+    "build:types": "tsc -p tsconfig.build.json",
+    "clean": "node -e \"import('node:fs').then(fs => fs.rmSync('dist', { recursive: true, force: true }))\"",
+    "check": "tsc --noEmit",
+    "test": "vitest run",
+    "bench": "npm run build && node benchmarks/compare-tradingview.mjs"
+  },
+  "devDependencies": {
+    "esbuild": "^0.25.0",
+    "jsdom": "^26.1.0",
+    "lightweight-charts": "^5.0.0",
+    "typescript": "^5.8.0",
+    "vitest": "^3.1.0"
+  }
+}
