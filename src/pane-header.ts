@@ -1,5 +1,5 @@
-// En-tête compact en haut à gauche d’un sous-panneau (nom de l’étude ou du flux, valeurs courantes ou survolées).
-// Extrait de hyper-chart.ts (audit du 29/11/2026).
+// Compact top-left header for a sub-pane (study or feed name, current or hovered values).
+// Extracted from hyper-chart.ts (2026-11-29 audit).
 
 import type { InternalPane } from './series-model';
 import {
@@ -11,14 +11,14 @@ import {
   type LineSeriesOptions,
 } from './types';
 
-/** Ce dont l’en-tête a besoin du compositeur : géométrie de la zone de tracé et options du graphique. */
+/** What the header needs from the compositor: plot area geometry and chart options. */
 export interface PaneHeaderEnv {
   leftAxisW: number;
   plotW: number;
   opts: ChartOptions;
 }
 
-/** Dessine l'en-tête compact en haut à gauche d'un sous-panneau (nom de l'étude/flux + valeurs courantes ou survolées). */
+/** Draws the compact top-left header of a sub-pane (study/feed name + current or hovered values). */
 export function paintSubPaneHeader(
   ctx: CanvasRenderingContext2D,
   pane: InternalPane,
@@ -26,9 +26,9 @@ export function paintSubPaneHeader(
   env: PaneHeaderEnv,
 ): void {
   const entries: { title: string; value: string; color: string }[] = [];
-  // Panneau de volume : sa première série visible est un histogramme sans titre ; les courbes titrées qui le
-  // suivent (moyenne du volume) l'accompagnent. Reconnu par sa structure, plus par le libellé « MA » / « MM » de la
-  // moyenne (qui dépendait de la langue et du nom choisi).
+  // Volume pane: its first visible series is an untitled histogram; titled curves following it
+  // (volume moving average) accompany it. Detected structurally rather than by the MA label
+  // (which depended on locale and chosen name).
   const lead = pane.series.find(s => s.visible);
   const volumePane = !!lead && lead.type === 'Histogram' && !lead.opts.title;
   const hasMainStudyTitle = !volumePane && pane.series.some(s => s.visible && s.opts.title);
@@ -75,7 +75,7 @@ export function paintSubPaneHeader(
       }
     }
     if (!s.opts.title && entries.length > 0 && valNum !== null) {
-      // Sortie secondaire d'un oscillateur multi-courbes (ex. ligne Signal ou Histogramme du MACD).
+      // Secondary output of a multi-curve oscillator (e.g., MACD Signal line or Histogram).
       entries.push({ title: '', value: s.formatValue(valNum), color: baseCol });
     } else if (s.opts.title) {
       entries.push({ title: s.opts.title, value: valNum !== null ? s.formatValue(valNum) : '', color: baseCol });

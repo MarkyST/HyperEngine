@@ -1,89 +1,89 @@
 # HyperEngine
 
-**Moteur graphique financier Canvas 2D haute performance en TypeScript — conçu pour remplacer intégralement TradingView `lightweight-charts`.**
+**High-performance, zero-dependency Canvas 2D financial charting engine in TypeScript — built as a drop-in replacement for TradingView `lightweight-charts`.**
 
-Zero dépendance externe · API compatible *drop-in* · 4 calques Canvas 2D HiDPI découplés · Stockage colonnaire `Float64Array` · Pyramide LOD M4 · Caméra cinétique 120+ FPS.
-
----
-
-## Pourquoi HyperEngine ?
-
-`HyperEngine` a été développé pour **remplacer TradingView `lightweight-charts`** dans les applications de trading et d'analyse financière exigeantes (carnet d'ordres, dizaines de milliers de bougies historiques, flux WebSocket haute fréquence, indicateurs multi-panneaux et outils de dessin personnalisés), tout en conservant une **API TypeScript familière et compatible** (`createChart`, `addSeries`, `CandlestickSeries`, `LineSeries`, `AreaSeries`, `BarSeries`, `HistogramSeries`, `BaselineSeries`, `createSeriesMarkers`, `createTextWatermark`, `ISeriesPrimitive`, etc.).
-
-Là où TradingView `lightweight-charts` atteint ses limites lors du chargement de gros historiques, des mises à jour temps réel intensives ou des vues très dézoomées (plus de 14 000 draw calls par frame), HyperEngine repose sur une architecture orientée données et un pipeline de rendu multi-calques conçu dès le départ pour la fluidité extrême.
+Zero runtime dependencies · Drop-in compatible API · 4 decoupled HiDPI Canvas 2D layers · Columnar `Float64Array` storage · M4 LOD pyramid · Kinetic 120+ FPS camera.
 
 ---
 
-## Comparatif de vitesse : HyperEngine vs TradingView `lightweight-charts` v5
+## Why HyperEngine?
 
-Mesures reproductibles exécutées sur le même environnement (`Node v24.19.0`, `win32 x64`, DOM + contexte Canvas 2D instrumenté identique pour les deux moteurs, `lightweight-charts@5.3.0`).
+`HyperEngine` was built to **replace TradingView `lightweight-charts`** in demanding trading and market-analysis applications (order-book heatmaps, tens of thousands of historical candles, high-frequency WebSocket feeds, multi-pane indicators, and custom drawing primitives), while preserving a **familiar, drop-in compatible TypeScript API** (`createChart`, `addSeries`, `CandlestickSeries`, `LineSeries`, `AreaSeries`, `BarSeries`, `HistogramSeries`, `BaselineSeries`, `createSeriesMarkers`, `createTextWatermark`, `ISeriesPrimitive`, etc.).
 
-| Scénario | HyperEngine | TradingView LWC v5 | Avantage HyperEngine |
+Where TradingView `lightweight-charts` hits bottlenecks when loading large histories, ingesting intensive real-time tick streams, or rendering deeply zoomed-out views (over 14,000 Canvas draw calls per frame), HyperEngine uses a data-oriented columnar memory layout and a decoupled multi-layer rendering pipeline engineered from the ground up for sustained high-frame-rate responsiveness.
+
+---
+
+## Speed Benchmarks: HyperEngine vs TradingView `lightweight-charts` v5
+
+Reproducible benchmarks executed on the exact same environment (`Node v24.19.0`, `win32 x64`, identical instrumented DOM + Canvas 2D context for both engines, `lightweight-charts@5.3.0`).
+
+| Scenario | HyperEngine | TradingView LWC v5 | HyperEngine Advantage |
 | --- | ---: | ---: | --- |
-| **Chargement `setData` (10 000 bougies)** | **1.17 ms** | 21.29 ms | **18.2× plus rapide** |
-| **Chargement `setData` (50 000 bougies)** | **3.61 ms** | 65.94 ms | **18.3× plus rapide** |
-| **Chargement `setData` (100 000 bougies)** | **5.58 ms** | 115.79 ms | **20.8× plus rapide** |
-| **Streaming temps réel (10 000 ticks `update`)** | **43.69 ms** | 1 863.05 ms | **42.6× plus rapide** |
-| **Rendu dézoomé 50 000 bougies (ms / frame)** | **0.67 ms** *(2 560 ops · 35 draws)* | 4.28 ms *(14 797 ops · 14 512 draws)* | **6.4× plus rapide · 414× moins de draw calls** |
-| **Mouvement réticule sur 10 000 bougies (ms / frame)** | **0.011 ms** *(25 ops · 8 draws)* | 0.403 ms *(62 ops · 6 draws)* | **35.4× plus rapide** |
-| **Taille du bundle (minifié / gzip)** | **91.8 KB / 25.7 KB** | 185.5 KB / 59.5 KB | **56.8 % plus léger (gzip)** |
+| **Bulk load `setData` (10,000 candles)** | **1.17 ms** | 21.29 ms | **18.2× faster** |
+| **Bulk load `setData` (50,000 candles)** | **3.61 ms** | 65.94 ms | **18.3× faster** |
+| **Bulk load `setData` (100,000 candles)** | **5.58 ms** | 115.79 ms | **20.8× faster** |
+| **Real-time streaming (10,000 `update` ticks)** | **43.69 ms** | 1,863.05 ms | **42.6× faster** |
+| **Zoomed-out render — 50,000 candles (ms / frame)** | **0.67 ms** *(2,560 ops · 35 draws)* | 4.28 ms *(14,797 ops · 14,512 draws)* | **6.4× faster · 414× fewer draw calls** |
+| **Crosshair move on 10,000 candles (ms / frame)** | **0.011 ms** *(25 ops · 8 draws)* | 0.403 ms *(62 ops · 6 draws)* | **35.4× faster** |
+| **Bundle size (minified / gzip)** | **91.8 KB / 25.7 KB** | 185.5 KB / 59.5 KB | **56.8% smaller (gzip)** |
 
-> **Reproduire le benchmark sur votre machine :**
+> **Reproduce these benchmarks locally:**
 > ```bash
 > npm install
 > npm run bench
 > ```
-> Le script complet est disponible dans [`benchmarks/compare-tradingview.mjs`](./benchmarks/compare-tradingview.mjs). Les temps mesurés en environnement headless reflètent le coût CPU JavaScript + préparation des commandes Canvas 2D ; sur navigateur avec GPU réel, la réduction de **414× du nombre de draw calls** en vue dézoomée amplifie encore davantage l'écart de fluidité.
+> The full benchmark harness is available in [`benchmarks/compare-tradingview.mjs`](./benchmarks/compare-tradingview.mjs). Headless timings measure JavaScript CPU + Canvas 2D command preparation; in a real browser with GPU rasterization, the **414× reduction in Canvas draw calls** on zoomed-out views widens the frame-rate advantage even further.
 
 ---
 
-## Comment fonctionne HyperEngine ?
+## How HyperEngine Works
 
-### 1. Compositeur à 4 calques Canvas 2D HiDPI découplés (`hyper-chart.ts`, `dirty.ts`)
+### 1. 4-Layer Decoupled HiDPI Canvas 2D Compositor (`hyper-chart.ts`, `dirty.ts`)
 
-Au lieu de redessiner toute la scène à chaque mouvement de souris ou changement d'état, HyperEngine sépare le rendu en **4 calques empilés** pilotés par un masque binaire (`Dirty`) :
+Instead of repainting the entire chart scene on every pointer movement or state update, HyperEngine splits rendering into **4 stacked HiDPI canvases** driven by a dirty-flag bitmask (`Dirty`):
 
-| Calque | Contenu | Redessiné uniquement quand… |
+| Layer | Contents | Repainted only when… |
 | --- | --- | --- |
-| **Calque 0 (`bg`)** | Fond (uni / dégradé), grille Prix & Temps, primitives d'arrière-plan (heatmap, profils, rubans) | Redimensionnement, thème, pan/zoom ou options de grille |
-| **Calque 1 (`market`)** | Filigrane, bougies/barres/lignes/aires/histogrammes/baselines batchés, séparateurs de panneaux | Changement de données, tick temps réel ou pan/zoom |
-| **Calque 2 (`objects`)** | Lignes de prix (alertes, ordres, repères), primitives de premier plan (tracés), axes Prix & Temps | Modification d'objets, d'échelles ou de données |
-| **Calque 3 (`overlay`)** | Réticule (`Normal` / `Magnet` / `Hidden`), pastilles d'axes du curseur, marqueurs de survol | Mouvement du pointeur (**< 0.02 ms**, zéro redessin des bougies) |
+| **Layer 0 (`bg`)** | Background (solid / gradient), price & time grid, background primitives (heatmaps, volume profiles, study ribbons) | Resize, theme change, pan/zoom, or grid option update |
+| **Layer 1 (`market`)** | Watermark, batched candlesticks/bars/lines/areas/histograms/baselines, pane separators | Data change, live tick update, or pan/zoom |
+| **Layer 2 (`objects`)** | Price lines (alerts, orders, markers), foreground primitives (drawings), price & time axes | Object, scale, or data update |
+| **Layer 3 (`overlay`)** | Crosshair (`Normal` / `Magnet` / `Hidden`), axis cursor pills, hover markers | Pointer movement (**< 0.02 ms**, zero candle repaint) |
 
-### 2. Stockage colonnaire `Float64Array` (`columnar-data.ts`)
+### 2. Columnar `Float64Array` Storage (`columnar-data.ts`)
 
-Les séries OHLC (`ColumnarOhlcStore`) et scalaires (`ColumnarScalarStore`) sont stockées en tableaux typés contigus (`Float64Array` pour `time`, `open`, `high`, `low`, `close`, `value`) plutôt qu'en tableaux d'objets JavaScript :
+OHLC series (`ColumnarOhlcStore`) and scalar series (`ColumnarScalarStore`) are stored in contiguous typed arrays (`Float64Array` for `time`, `open`, `high`, `low`, `close`, `value`) rather than arrays of heap-allocated JavaScript objects:
 
-- **Zéro pression sur le Garbage Collector** lors des chargements de 100 000+ bougies.
-- **Accès séquentiel cache-friendly** pour le rendu et le calcul d'auto-échelle.
-- **Recherche dichotomique `O(log N)`** (`lowerBoundF64`, `binarySearchF64`) sur la timeline globale (`MasterTimeline`).
+- **Zero Garbage Collector pressure** when loading 100,000+ candles.
+- **Cache-friendly sequential scans** for rendering and visible-range autoscaling.
+- **`O(log N)` binary search** (`lowerBoundF64`, `binarySearchF64`) over the unified `MasterTimeline`.
 
-### 3. Pyramide M4 LOD & batching vectoriel (`columnar-data.ts`, `series-renderers.ts`)
+### 3. M4 LOD Pyramid & Vector Batching (`columnar-data.ts`, `series-renderers.ts`)
 
-En vue dézoomée (lorsque plusieurs bougies occupent moins d'un pixel horizontal), dessiner chaque bougie individuellement gaspille des milliers de draw calls pour un résultat visuel identique. HyperEngine maintient automatiquement une **pyramide multi-résolution M4 (`LOD_STRIDES`)** qui agrège les bougies tout en préservant **exactement** l'ouverture, le plus haut, le plus bas et la clôture de chaque tranche :
+When zoomed out so that multiple candles fall within a single horizontal pixel, drawing every candle individually wastes thousands of draw calls for an identical visual result. HyperEngine automatically maintains a **multi-resolution M4 LOD pyramid (`LOD_STRIDES`)** that decimates candles while preserving **exact** open, high, low, and close extrema for every bucket:
 
-- **Rendu batché par couleur** : toutes les mèches haussières, corps haussiers, mèches baissières et corps baissiers sont regroupés dans un nombre minimal de `Path2D` / `beginPath()` + `fill()` / `stroke()`.
-- **Résultat** : ~**35 draw calls** pour afficher 50 000 bougies contre ~**14 500 draw calls** sur TradingView `lightweight-charts`.
+- **Color-batched rendering**: all bullish wicks, bullish bodies, bearish wicks, and bearish bodies are merged into minimal `beginPath()` + `fill()` / `stroke()` passes.
+- **Result**: ~**35 draw calls** to render 50,000 candles vs ~**14,500 draw calls** on TradingView `lightweight-charts`.
 
-### 4. Échelles exactes `O(1)` & caméra cinétique (`scales-and-camera.ts`)
+### 4. Exact `O(1)` Scales & Kinetic Camera (`scales-and-camera.ts`)
 
-- Projections temps ↔ pixels et prix ↔ pixels en **`O(1)`**.
-- Modes d'échelle de prix : `Normal`, `Logarithmic`, `Percentage`, `IndexedTo100`.
-- Solveur anti-collision pour les pastilles d'étiquettes sur l'axe des prix.
-- Caméra cinétique : zoom focalisé sous le curseur, pincement tactile à 2 doigts, inertie exponentielle (`τ = 220 ms`).
-- Support natif **multi-panneaux** (`IPaneApi`) avec en-têtes compacts par sous-panneau (`pane-header.ts`).
+- Exact `O(1)` time ↔ pixel and price ↔ pixel coordinate transforms.
+- Price scale modes: `Normal`, `Logarithmic`, `Percentage`, `IndexedTo100`.
+- Anti-collision solver for price-axis label pills.
+- Kinetic camera: cursor-anchored wheel zoom, 2-finger pinch-to-zoom, and exponential drag inertia (`τ = 220 ms`).
+- Native **multi-pane** support (`IPaneApi`) with compact per-pane headers (`pane-header.ts`).
 
 ---
 
 ## Installation
 
-### Depuis GitHub (prêt à installer et compiler)
+### Directly from GitHub (ready to install & build)
 
 ```bash
 npm install github:mkytbf-sketch/HyperEngine
 ```
 
-Ou en clonant le dépôt localement :
+Or clone and build locally:
 
 ```bash
 git clone https://github.com/mkytbf-sketch/HyperEngine.git
@@ -92,15 +92,15 @@ npm install
 npm run build
 ```
 
-Le build génère :
+The build outputs:
 - `dist/index.js` (ESM + sourcemap)
-- `dist/index.min.js` (ESM minifié — 91.8 KB, 25.7 KB gzip)
+- `dist/index.min.js` (Minified ESM — 91.8 KB, 25.7 KB gzip)
 - `dist/index.cjs` (CommonJS + sourcemap)
-- `dist/*.d.ts` (déclarations TypeScript complètes)
+- `dist/*.d.ts` (Full TypeScript declarations)
 
 ---
 
-## Exemple d'utilisation (API compatible TradingView)
+## Quick Start (Drop-In TradingView-Compatible API)
 
 ```ts
 import {
@@ -126,7 +126,7 @@ const chart = createChart(container, {
   },
 });
 
-// Série principale en chandeliers japonais
+// Primary candlestick series
 const candles = chart.addSeries(CandlestickSeries, {
   upColor: '#26a69a',
   downColor: '#ef5350',
@@ -141,7 +141,7 @@ candles.setData([
   { time: 1700000120, open: 50540, high: 50590, low: 50100, close: 50180 },
 ]);
 
-// Mise à jour temps réel (WebSocket)
+// Real-time WebSocket tick update
 candles.update({
   time: 1700000120,
   open: 50540,
@@ -150,7 +150,7 @@ candles.update({
   close: 50610,
 });
 
-// Sous-panneau secondaire (ex: volume ou indicateur)
+// Secondary sub-pane (e.g. volume or oscillator)
 const volume = chart.addSeries(HistogramSeries, { color: '#26a69a88' }, 1);
 volume.setData([
   { time: 1700000000, value: 142.5 },
@@ -158,7 +158,7 @@ volume.setData([
   { time: 1700000120, value: 185.3 },
 ]);
 
-// Moyenne mobile en overlay
+// Moving average overlay
 const sma = chart.addSeries(LineSeries, { color: '#2962ff', lineWidth: 2 });
 sma.setData([
   { time: 1700000000, value: 50200 },
@@ -171,38 +171,38 @@ chart.timeScale().fitContent();
 
 ---
 
-## Scripts disponibles
+## Available Scripts
 
 ```bash
-npm run check   # Vérification TypeScript stricte (tsc --noEmit)
-npm test        # Suite de tests unitaires Vitest (31 tests)
-npm run build   # Build ESM + ESM minifié + CJS + déclarations .d.ts
-npm run bench   # Benchmark comparatif HyperEngine vs TradingView lightweight-charts v5
+npm run check   # Strict TypeScript type checking (tsc --noEmit)
+npm test        # Vitest unit test suite (31 tests)
+npm run build   # Build ESM + minified ESM + CJS + .d.ts declarations
+npm run bench   # Reproducible benchmark: HyperEngine vs TradingView lightweight-charts v5
 ```
 
 ---
 
-## Architecture des sources
+## Source Architecture
 
 ```text
 src/
-├── index.ts              # Point d'entrée public unique
-├── types.ts              # Contrats TypeScript publics (IChartApi, ISeriesApi, options, primitives…)
-├── columnar-data.ts      # Stockage colonnaire Float64Array, MasterTimeline & pyramide M4 LOD
-├── scales-and-camera.ts  # Échelles Temps/Prix O(1), graduations & caméra cinétique
-├── series-model.ts       # Modèle des séries, panneaux, lignes de prix & primitives
-├── series-renderers.ts   # Rendu Canvas 2D batché (Candlestick, Bar, Line, Area, Histogram, Baseline)
-├── hyper-chart.ts        # Compositeur 4 calques HiDPI, interactions pointeur/clavier/tactile
-├── pane-header.ts        # En-têtes compacts des sous-panneaux
-├── default-options.ts    # Options par défaut & fusion profonde
-├── dirty.ts              # Masque binaire de redessin sélectif par calque
-├── headless-ctx.ts       # Contexte Canvas 2D minimal pour tests headless
-├── engine.test.ts        # Tests fonctionnels du moteur
-└── engine-audit.test.ts  # Tests de non-régression (LOD, axes, réticule, mémoire, bougies creuses)
+├── index.ts              # Public package entry point
+├── types.ts              # Public TypeScript contracts (IChartApi, ISeriesApi, options, primitives…)
+├── columnar-data.ts      # Float64Array columnar stores, MasterTimeline & M4 LOD pyramid
+├── scales-and-camera.ts  # O(1) time/price scales, tick generation & kinetic camera
+├── series-model.ts       # Series, pane, price-line & primitive data models
+├── series-renderers.ts   # Batched Canvas 2D renderers (Candlestick, Bar, Line, Area, Histogram, Baseline)
+├── hyper-chart.ts        # 4-layer HiDPI compositor & pointer/keyboard/touch interaction controller
+├── pane-header.ts        # Compact sub-pane headers
+├── default-options.ts    # Default chart options & deep merge helper
+├── dirty.ts              # Layer-selective dirty-flag bitmask
+├── headless-ctx.ts       # Minimal Canvas 2D fallback context for headless/jsdom tests
+├── engine.test.ts        # Core engine unit tests
+└── engine-audit.test.ts  # Regression tests (LOD, axes, crosshair, memory cleanup, hollow candles)
 ```
 
 ---
 
-## Licence
+## License
 
-MIT — voir [`LICENSE`](./LICENSE).
+MIT — see [`LICENSE`](./LICENSE).

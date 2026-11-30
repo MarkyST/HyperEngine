@@ -1,8 +1,8 @@
-// Compositeur principal HyperEngine à 4 calques Canvas 2D HiDPI découplés :
-//  • Calque 0 (bg)      : Fond (uni / dégradé), grille Prix/Temps, primitives de fond (Heatmap, Profils, Rubans d'études)
-//  • Calque 1 (market)  : Filigrane, bougies/barres/lignes/aires/histogrammes/baselines batchés, séparateurs de panneaux
-//  • Calque 2 (objects) : Lignes de prix (alertes, ordres HL, repères), primitives hautes (tracés), axes Prix & Temps
-//  • Calque 3 (overlay) : Réticule (Normal / Magnet / Hidden), pastilles d'axes du curseur, marqueurs de survol (< 0,4 ms)
+// Main HyperEngine compositor with 4 decoupled HiDPI Canvas 2D layers:
+//  • Layer 0 (bg)      : Background (solid / gradient), Price/Time grid, bottom primitives (Heatmap, Profiles, Study ribbons)
+//  • Layer 1 (market)  : Watermark, batched candles/bars/lines/areas/histograms/baselines, pane separators
+//  • Layer 2 (objects) : Price lines (alerts, HL orders, reference levels), top primitives (drawings), Price & Time axes
+//  • Layer 3 (overlay) : Crosshair (Normal / Magnet / Hidden), cursor axis pills, hover markers (< 0.4 ms)
 
 import { createDefaultChartOptions } from './default-options';
 import { Dirty } from './dirty';
@@ -74,7 +74,7 @@ export class HyperChartImpl implements IChartApi {
   private readonly marketCtx: CanvasRenderingContext2D;
   private readonly objectsCtx: CanvasRenderingContext2D;
   private readonly overlayCtx: CanvasRenderingContext2D;
-  /** Vrai tant que le calque du réticule porte un dessin à effacer (voir `paintOverlayLayer`). */
+  /** True while the crosshair overlay layer holds painted content to clear (see `paintOverlayLayer`). */
   private overlayInk = true;
 
   readonly timeline = new MasterTimeline();
@@ -93,11 +93,11 @@ export class HyperChartImpl implements IChartApi {
   private rafId = 0;
   private disposed = false;
   private readonly listeners = new AbortController();
-  /** Empreinte de ce dont dépend le calque de fond (projections temps et prix, dimensions) au dernier rendu. */
+  /** Fingerprint of background layer dependencies (time/price projections, dimensions) at last render. */
   private lastBgKey = '';
   private resizeObs: ResizeObserver | null = null;
 
-  // État du pointeur, réticule et séparateurs
+  // Pointer, crosshair, and separator state
   private readonly crosshairListeners = new Set<MouseEventHandler>();
   private readonly clickListeners = new Set<MouseEventHandler>();
   private crosshairState: {
@@ -145,7 +145,7 @@ export class HyperChartImpl implements IChartApi {
       },
     );
 
-    // Création du conteneur DOM et des 4 calques <canvas> sans aucun innerHTML (respect strict Trusted Types).
+    // Create DOM container and 4 <canvas> layers with zero innerHTML (strict Trusted Types compliance).
     this.rootEl = document.createElement('div');
     this.rootEl.className = 'hc-engine-root';
     const rs = this.rootEl.style;
@@ -155,7 +155,7 @@ export class HyperChartImpl implements IChartApi {
     rs.overflow = 'hidden';
     rs.userSelect = 'none';
     rs.touchAction = 'none';
-    // Atteignable au clavier (Tab) et annoncé aux lecteurs d'écran ; voir l'écouteur `keydown` de `bindInteractions`.
+    // Keyboard focusable (Tab) and announced to screen readers; see `keydown` listener in `bindInteractions`.
     this.rootEl.tabIndex = 0;
     this.rootEl.setAttribute?.('role', 'application');
     this.syncAriaLabel();
@@ -186,7 +186,7 @@ export class HyperChartImpl implements IChartApi {
 
     this.paneList.push(new InternalPane(0, this));
 
-    // Mesure initiale synchrone pour que `width()` et `panes()[0].getHeight()` soient valides immédiatement.
+    // Synchronous initial measurement so `width()` and `panes()[0].getHeight()` are immediately valid.
     const initW = initial?.width || this.container.clientWidth || 0;
     const initH = initial?.height || this.container.clientHeight || 0;
     if (initW > 0 && initH > 0) {
@@ -230,8 +230,8 @@ export class HyperChartImpl implements IChartApi {
     this.listeners.abort();
     this.crosshairListeners.clear();
     this.clickListeners.clear();
-    // Mémoire des calques rendue tout de suite (Safari iOS ne libère un canvas qu'au ramasse-miettes, et plafonne
-    // la mémoire totale des canvas d'une page).
+    // Release layer backing stores immediately (Safari iOS only frees canvas buffers on GC and caps
+    // total canvas memory per page).
     for (const c of [this.bgCanvas, this.marketCanvas, this.objectsCanvas, this.overlayCanvas]) {
       c.width = 0;
       c.height = 0;
@@ -396,7 +396,7 @@ export class HyperChartImpl implements IChartApi {
     out.height = Math.max(1, this.bgCanvas.height);
     const ctx = out.getContext('2d');
     if (!ctx) return out;
-    // Assure un fond opaque propre sur la capture si le fond est configuré.
+    // Ensure a clean opaque background on the screenshot when configured.
     const bg = this.opts.layout.background;
     if (bg.type === ColorType.Solid && bg.color && bg.color !== 'transparent') {
       ctx.fillStyle = bg.color;
@@ -409,7 +409,7 @@ export class HyperChartImpl implements IChartApi {
     return out;
   }
 
-  // ── Notifications internes de données et primitives ──
+  // ── Internal data and primitive notifications ──
 
   onSeriesDataReplaced(): void {
     this.rebuildTimelineAndNotify();
@@ -426,9 +426,9 @@ export class HyperChartImpl implements IChartApi {
         this.rebuildTimelineAndNotify();
       }
     }
-    // Le calque de fond (grille, heatmap, profils) n'est pas marqué : `renderFrame` le redessine seulement si la
-    // projection a bougé (nouvelle bougie, échelle des prix recadrée). Les primitives de fond qui suivent le dernier
-    // prix se redessinent à leur propre demande (`requestUpdate`, au plus tard au battement de la seconde).
+    // Background layer (grid, heatmap, profiles) is not marked dirty: `renderFrame` repaints it only if the
+    // projection changed (new candle, rescaled price axis). Background primitives that track the latest price
+    // trigger their own repaint via `requestUpdate` (at most on the 1s tick).
     this.markDirty(Dirty.Market | Dirty.Objects | Dirty.Overlay);
   }
 
@@ -502,7 +502,7 @@ export class HyperChartImpl implements IChartApi {
     const timeH = this.opts.timeScale.visible ? TIME_AXIS_HEIGHT : 0;
     const availH = Math.max(1, this.heightPx - timeH);
 
-    // Répartition verticale des panneaux proportionnelle à leur `stretchFactor`.
+    // Vertical distribution of panes proportional to their `stretchFactor`.
     let sumStretch = 0;
     for (const p of this.paneList) sumStretch += p.getStretchFactor();
     let yCursor = 0;
@@ -516,7 +516,7 @@ export class HyperChartImpl implements IChartApi {
       p.height = h;
       yCursor += h;
     }
-    // Si MIN_PANE_HEIGHT a poussé le total au-delà d'`availH`, ajuste le panneau 0 en douceur.
+    // If MIN_PANE_HEIGHT pushed the total beyond `availH`, gently shrink pane 0.
     if (yCursor > availH && this.paneList.length > 1) {
       const excess = yCursor - availH;
       this.paneList[0].height = Math.max(MIN_PANE_HEIGHT, this.paneList[0].height - excess);
@@ -527,7 +527,7 @@ export class HyperChartImpl implements IChartApi {
       }
     }
 
-    // Largeur des axes gauche et droit mesurée sur toutes les étiquettes actives des panneaux.
+    // Left and right axis widths measured across all active pane labels.
     let leftW = 0;
     let rightW = 0;
     const minRightFloor = this.widthPx > 0 && this.widthPx < 480 ? 58 : 64;
@@ -564,18 +564,18 @@ export class HyperChartImpl implements IChartApi {
     return maxW;
   }
 
-  // ── Boucle de rendu rAF unique à invalidation sélective par calque ──
+  // ── Single rAF render loop with selective per-layer invalidation ──
 
   private renderFrame(nowMs: number): void {
     if (this.disposed) return;
 
-    // Pas cinétique d'inertie au pan.
+    // Kinetic inertia step during pan.
     if (this.timeScaleImpl.hasActiveInertia()) {
       if (this.timeScaleImpl.stepInertia(nowMs)) {
         this.scheduleFrame();
       }
     }
-    // Glissement de retour au direct et zoom amorti : un pas par image, tant qu'il en reste.
+    // Smooth return-to-live glide and damped zoom: one step per frame while active.
     if (this.timeScaleImpl.hasActiveMotion() && this.timeScaleImpl.stepMotion(nowMs)) this.scheduleFrame();
 
     if (this.widthPx <= 0 || this.heightPx <= 0 || this.dirty === Dirty.None) return;
@@ -587,7 +587,7 @@ export class HyperChartImpl implements IChartApi {
       this.computeLayout();
     } else if (flags & (Dirty.Bg | Dirty.Market | Dirty.Objects)) {
       for (const p of this.paneList) p.recomputeScales();
-      // Ajuste dynamiquement la largeur de l'axe droit si l'ordre de grandeur du prix a changé (ex. BTC -> PEPE).
+      // Dynamically adjust right axis width if the price magnitude changed (e.g., BTC -> PEPE).
       const prevRight = this.rightAxisW;
       let nextRight = 0;
       const minRightFloor = this.widthPx > 0 && this.widthPx < 480 ? 58 : 64;
@@ -605,8 +605,8 @@ export class HyperChartImpl implements IChartApi {
       }
     }
 
-    // Fond : redessiné sur demande explicite, ou dès que ce dont il dépend a changé (défilement, zoom, nouvelle
-    // bougie, échelle des prix recadrée par un tick, dimensions).
+    // Background: repainted on explicit request, or whenever its dependencies changed (scroll, zoom,
+    // new candle, price scale rescaled by a tick, dimensions).
     const bgKey = this.bgProjectionKey();
     if (bgKey !== this.lastBgKey) flags |= Dirty.Bg;
     if (flags & Dirty.Bg) this.lastBgKey = bgKey;
@@ -625,7 +625,7 @@ export class HyperChartImpl implements IChartApi {
     this.rootEl.setAttribute?.('aria-label', label);
   }
 
-  /** Géométrie et options dont l'en-tête des sous-panneaux a besoin (`pane-header.ts`). */
+  /** Geometry and options required by the sub-pane header (`pane-header.ts`). */
   private headerEnv(): { leftAxisW: number; plotW: number; opts: ChartOptions } {
     return { leftAxisW: this.leftAxisW, plotW: this.plotW, opts: this.opts };
   }
@@ -690,7 +690,7 @@ export class HyperChartImpl implements IChartApi {
     };
   }
 
-  // ── Calque 0 : Fond, Grille & Primitives Basses (Heatmap, Profils, Rubans d'études) ──
+  // ── Layer 0: Background, Grid & Bottom Primitives (Heatmap, Profiles, Study Ribbons) ──
 
   private paintBgLayer(timeTicks: ReturnType<HyperTimeScale['buildTicks']>): void {
     const ctx = this.bgCtx;
@@ -710,7 +710,7 @@ export class HyperChartImpl implements IChartApi {
 
     if (this.plotW <= 0) return;
 
-    // Lignes de grille verticales et horizontales.
+    // Vertical and horizontal grid lines.
     const vGrid = this.opts.grid.vertLines;
     const hGrid = this.opts.grid.horzLines;
     const totalPanesH = this.paneList.reduce((acc, p) => acc + p.height, 0);
@@ -751,7 +751,7 @@ export class HyperChartImpl implements IChartApi {
       ctx.restore();
     }
 
-    // Primitives `bottom` (Heatmap L2, Profils VPVR/Séance, Liquidations, Rubans de bandes Bollinger/Ichimoku).
+    // `bottom` primitives (L2 Heatmap, VPVR/Session Profiles, Liquidations, Bollinger/Ichimoku ribbons).
     for (const pane of this.paneList) {
       if (pane.height <= 0) continue;
       const target = this.makeDrawTarget(ctx, this.leftAxisW, pane.top, this.plotW, pane.height);
@@ -769,7 +769,7 @@ export class HyperChartImpl implements IChartApi {
     }
   }
 
-  // ── Calque 1 : Filigrane, Séries de Marché & Sous-Panneaux ──
+  // ── Layer 1: Watermark, Market Series & Sub-Panes ──
 
   private paintMarketLayer(): void {
     const ctx = this.marketCtx;
@@ -818,7 +818,7 @@ export class HyperChartImpl implements IChartApi {
       ctx.restore();
     }
 
-    // Séparateurs horizontaux entre panneaux (avec ligne lisible + poignée centrale au survol / glissement).
+    // Horizontal pane separators (with crisp line + centered grip handle on hover / drag).
     for (let i = 1; i < this.paneList.length; i++) {
       const y = Math.round(this.paneList[i].top) + 0.5;
       const active = this.hoveredSeparator === i || (this.activeGesture?.kind === 'separator' && this.activeGesture.sepIdx === i);
@@ -833,7 +833,7 @@ export class HyperChartImpl implements IChartApi {
       ctx.moveTo(0, y);
       ctx.lineTo(this.widthPx, y);
       ctx.stroke();
-      // Léger rehaut supplémentaire pour distinguer clairement la frontière entre panneaux même sur fond sombre proche.
+      // Subtle highlight to clearly distinguish pane boundaries even on closely matched dark backgrounds.
       ctx.strokeStyle = 'rgba(138, 155, 184, 0.16)';
       ctx.beginPath();
       ctx.moveTo(0, y);
@@ -850,7 +850,7 @@ export class HyperChartImpl implements IChartApi {
     }
   }
 
-  // ── Calque 2 : Lignes de prix, Tracés/Primitives hautes, Axes Prix & Temps et Compte à rebours ──
+  // ── Layer 2: Price Lines, Top Primitives/Drawings, Price & Time Axes, and Countdown ──
 
   private paintObjectsLayer(timeTicks: ReturnType<HyperTimeScale['buildTicks']>): void {
     const ctx = this.objectsCtx;
@@ -858,7 +858,7 @@ export class HyperChartImpl implements IChartApi {
     const font = `${this.opts.layout.fontSize}px ${this.opts.layout.fontFamily}`;
     const boldFont = `600 ${this.opts.layout.fontSize}px ${this.opts.layout.fontFamily}`;
 
-    // 1) Lignes de prix horizontales dans chaque panneau + Primitives `normal`/`top` (tracés, niveaux HTF, blocs, HUD).
+    // 1) Horizontal price lines per pane + `normal`/`top` primitives (drawings, HTF levels, blocks, HUD).
     if (this.plotW > 0) {
       for (const pane of this.paneList) {
         if (pane.height <= 0) continue;
@@ -871,7 +871,7 @@ export class HyperChartImpl implements IChartApi {
         for (const s of pane.series) {
           if (!s.visible) continue;
           const sc = s.scale();
-          // Ligne pointillée du dernier cours (`priceLineVisible`).
+          // Dashed last-price line (`priceLineVisible`).
           if (s.opts.priceLineVisible) {
             const badge = s.lastValueBadge();
             const y = badge ? sc.priceToCoordinate(badge.price) : null;
@@ -886,7 +886,7 @@ export class HyperChartImpl implements IChartApi {
               ctx.setLineDash([]);
             }
           }
-          // Lignes personnalisées (`createPriceLine` : alertes, ordres Hyperliquid, seuils RSI, limites serveur).
+          // Custom price lines (`createPriceLine`: alerts, Hyperliquid orders, RSI thresholds, server limits).
           for (const pl of s.priceLines) {
             const po = pl.options();
             if (po.lineVisible === false) continue;
@@ -919,12 +919,12 @@ export class HyperChartImpl implements IChartApi {
         }
         ctx.restore();
 
-        // En-tête discret OpenMarket Pro en haut à gauche des sous-panneaux (Volume, RSI, MACD, CVD, OI, Funding).
+        // Subtle top-left sub-pane header (Volume, RSI, MACD, CVD, OI, Funding).
         if (pane.index > 0 && pane.height >= 40) {
           paintSubPaneHeader(ctx, pane, undefined, this.headerEnv());
         }
 
-        // Primitives `normal` et `top` (`overlay(cv).over` : tracés statiques + interactifs + HUD).
+        // `normal` and `top` primitives (`overlay(cv).over`: static + interactive drawings + HUD).
         const target = this.makeDrawTarget(ctx, this.leftAxisW, pane.top, this.plotW, pane.height);
         for (const s of pane.series) {
           if (!s.visible) continue;
@@ -939,7 +939,7 @@ export class HyperChartImpl implements IChartApi {
       }
     }
 
-    // 2) Bandeau de l'axe des prix à droite (solveur anti-collision : zéro chevauchement de pastilles ni de graduations).
+    // 2) Right price axis strip (anti-collision solver: zero overlapping pills or tick labels).
     if (this.rightAxisW > 0) {
       const axisX = this.leftAxisW + this.plotW;
       for (const pane of this.paneList) {
@@ -949,7 +949,7 @@ export class HyperChartImpl implements IChartApi {
         const hasAxisCountdown =
           pane.index === 0 && pane.series.some(s => s.visible && s.primitives.some(pr => (pr.priceAxisPaneViews?.().length ?? 0) > 0));
 
-        // Collecte les pastilles actives (séries `lastValueVisible` + `createPriceLine` explicites avec couleur/titre).
+        // Collect active pills (`lastValueVisible` series + explicit `createPriceLine` with color/title).
         interface AxisPill {
           rawY: number;
           boxTop: number;
@@ -964,7 +964,7 @@ export class HyperChartImpl implements IChartApi {
         const pills: AxisPill[] = [];
         const subtleRefTicks: { y: number; label: string }[] = [];
 
-        // Pastilles `lastValueVisible` (priorité maximale à la première série active du panneau).
+        // `lastValueVisible` pills (highest priority for the pane's first active series).
         let primaryAssigned = false;
         for (let i = 0; i < pane.series.length; i++) {
           const s = pane.series[i];
@@ -990,7 +990,7 @@ export class HyperChartImpl implements IChartApi {
           });
         }
 
-        // Lignes `createPriceLine` : pastille pleine pour les ordres/alertes/limites nommées, graduation sobre pour les repères (ex. RSI 70/30).
+        // `createPriceLine` items: solid pill for named orders/alerts/limits, subtle tick for reference levels (e.g., RSI 70/30).
         for (const s of pane.series) {
           if (!s.visible || s.opts.priceScaleId !== 'right') continue;
           for (const pl of s.priceLines) {
@@ -1017,7 +1017,7 @@ export class HyperChartImpl implements IChartApi {
           }
         }
 
-        // Solveur vertical anti-chevauchement : écarte proprement deux pastilles voisines (ex. MACD + Signal) sans dépasser le panneau.
+        // Vertical anti-overlap solver: cleanly separates adjacent pills (e.g., MACD + Signal) within pane bounds.
         pills.sort((a, b) => a.boxTop - b.boxTop);
         for (let pass = 0; pass < 3; pass++) {
           for (let i = 1; i < pills.length; i++) {
@@ -1042,7 +1042,7 @@ export class HyperChartImpl implements IChartApi {
           }
         }
 
-        // Intervalles Y occupés par les pastilles (pour masquer toute graduation grise sous-jacente qui serait coupée).
+        // Y intervals occupied by pills (used to hide any underlying gray tick that would be clipped).
         const occupied: [number, number][] = pills.map(p => [p.boxTop - 7, p.boxTop + (p.hasSubCountdown ? 34 : p.boxH) + 7]);
         const isFreeY = (y: number) => !occupied.some(([lo, hi]) => y >= lo && y <= hi);
 
@@ -1060,7 +1060,7 @@ export class HyperChartImpl implements IChartApi {
           ctx.stroke();
         }
 
-        // Graduations de la grille filtrées contre les collisions.
+        // Grid ticks filtered against collisions.
         const primary = pane.series.find(s => s.visible && s.opts.priceScaleId === 'right');
         const ticks = rScale.buildTicks(primary, this.opts.localization.priceFormatter);
         ctx.font = font;
@@ -1073,13 +1073,13 @@ export class HyperChartImpl implements IChartApi {
           ctx.fillText(t.label, axisX + 6, pane.top + t.y);
         }
 
-        // Repères d'oscillateurs sobres (ex. 70 / 30 sur le RSI, 0 sur le MACD) sans bloc gris massif.
+        // Subtle oscillator reference levels (e.g., 70 / 30 on RSI, 0 on MACD) without heavy gray boxes.
         for (const ref of subtleRefTicks) {
           if (!isFreeY(ref.y)) continue;
           ctx.fillText(ref.label, axisX + 6, pane.top + ref.y);
         }
 
-        // Dessin des pastilles résolues (les moins prioritaires d'abord).
+        // Draw resolved pills (lowest priority first).
         const drawOrder = [...pills].sort((a, b) => a.priority - b.priority);
         for (const p of drawOrder) {
           const topGlobal = pane.top + p.boxTop;
@@ -1094,7 +1094,7 @@ export class HyperChartImpl implements IChartApi {
         }
         ctx.restore();
 
-        // Primitives d'axe des prix (`overlay(cv).axis` -> `drawCountdown` soudé sous la pastille du prix).
+        // Price axis primitives (`overlay(cv).axis` -> `drawCountdown` attached under the price pill).
         const axisTarget = this.makeDrawTarget(ctx, axisX, pane.top, this.rightAxisW, pane.height);
         for (const s of pane.series) {
           if (!s.visible) continue;
@@ -1107,7 +1107,7 @@ export class HyperChartImpl implements IChartApi {
       }
     }
 
-    // 3) Bandeau de l'axe temporel en bas.
+    // 3) Bottom time axis strip.
     if (this.opts.timeScale.visible && this.plotW > 0) {
       const timeTop = this.heightPx - TIME_AXIS_HEIGHT;
       ctx.save();
@@ -1135,14 +1135,14 @@ export class HyperChartImpl implements IChartApi {
     }
   }
 
-  // ── Calque 3 : Réticule interactif, marqueurs de survol & étiquettes curseur (< 0,4 ms) ──
+  // ── Layer 3: Interactive Crosshair, Hover Markers & Cursor Labels (< 0.4 ms) ──
 
   private paintOverlayLayer(): void {
     const ctx = this.overlayCtx;
     const ch = this.crosshairState;
     if (!ch.visible || this.opts.crosshair.mode === CrosshairMode.Hidden || this.plotW <= 0) {
-      // Réticule absent (défilement au doigt, flux en direct sans survol) : le calque est effacé une fois, puis
-      // laissé tel quel. L'effacer à chaque image obligeait la carte graphique à recomposer un plein écran vide.
+      // Crosshair absent (touch scroll, live stream without hover): clear the layer once, then leave
+      // it untouched. Clearing every frame forced the GPU to recomposite an empty full-screen buffer.
       if (this.overlayInk) {
         this.resetCtx(ctx);
         this.overlayInk = false;
@@ -1157,7 +1157,7 @@ export class HyperChartImpl implements IChartApi {
     const vOpts = this.opts.crosshair.vertLine;
     const hOpts = this.opts.crosshair.horzLine;
 
-    // Ligne verticale du réticule à travers tous les panneaux.
+    // Vertical crosshair line across all panes.
     if (vOpts.visible && vx >= this.leftAxisW && vx <= this.leftAxisW + this.plotW) {
       ctx.save();
       ctx.strokeStyle = vOpts.color;
@@ -1171,7 +1171,7 @@ export class HyperChartImpl implements IChartApi {
     }
 
     const activePane = this.paneList[ch.paneIndex];
-    // Ligne horizontale dans le panneau survolé.
+    // Horizontal crosshair line in the hovered pane.
     if (hOpts.visible && activePane && ch.y >= activePane.top && ch.y <= activePane.top + activePane.height) {
       const hy = Math.round(ch.y) + 0.5;
       ctx.save();
@@ -1185,7 +1185,7 @@ export class HyperChartImpl implements IChartApi {
       ctx.restore();
     }
 
-    // Marqueurs circulaires sur les séries scalaires à l'instant survolé.
+    // Circular markers on scalar series at the hovered timestamp.
     if (ch.time !== undefined) {
       const mx = this.timeScaleImpl.timeToCoordinate(ch.time);
       if (mx !== null && mx >= 0 && mx <= this.plotW) {
@@ -1219,7 +1219,7 @@ export class HyperChartImpl implements IChartApi {
       }
     }
 
-    // Au survol, met à jour en temps réel (< 0,05 ms sur Calque 3) les valeurs d'en-tête des sous-panneaux.
+    // On hover, update sub-pane header values in real time (< 0.05 ms on Layer 3).
     if (ch.time !== undefined) {
       for (const pane of this.paneList) {
         if (pane.index > 0 && pane.height >= 40) {
@@ -1230,7 +1230,7 @@ export class HyperChartImpl implements IChartApi {
 
     const labelFont = `500 ${this.opts.layout.fontSize}px ${this.opts.layout.fontFamily}`;
 
-    // Pastille de prix sur l'axe de droite du panneau survolé.
+    // Price pill on the right axis of the hovered pane.
     if (hOpts.visible && hOpts.labelVisible && activePane && this.rightAxisW > 0) {
       const rScale = activePane.scales.get('right');
       const localY = ch.y - activePane.top;
@@ -1262,7 +1262,7 @@ export class HyperChartImpl implements IChartApi {
       }
     }
 
-    // Pastille de date/heure sur l'axe du temps.
+    // Date/time pill on the time axis.
     if (vOpts.visible && vOpts.labelVisible && this.opts.timeScale.visible && ch.time !== undefined) {
       const tFmt = this.opts.localization.timeFormatter;
       const txt = tFmt ? tFmt(ch.time) : formatCrosshairStamp(ch.time, this.opts.localization.locale);
@@ -1289,11 +1289,11 @@ export class HyperChartImpl implements IChartApi {
     }
   }
 
-  // ── Gestion complète des gestes Souris, Molette, Pinch 2 doigts & Axes ──
+  // ── Mouse, Wheel, 2-Finger Pinch & Axis Gesture Handling ──
 
   private bindInteractions(): void {
     const el = this.rootEl;
-    // Tous les écouteurs portent le même signal : `remove()` les retire d'un seul geste (aucun ne survit au graphique).
+    // All listeners share the same signal: `remove()` detaches them all at once (none outlive the chart).
     const signal = this.listeners.signal;
     const on = <K extends keyof HTMLElementEventMap>(
       type: K,
@@ -1321,7 +1321,7 @@ export class HyperChartImpl implements IChartApi {
       return null;
     };
 
-    // Zoom molette / trackpad ancré sous le pointeur.
+    // Mouse wheel / trackpad zoom anchored under the pointer.
     on(
       'wheel',
       e => {
@@ -1335,7 +1335,7 @@ export class HyperChartImpl implements IChartApi {
         const { x, y } = coordsOf(e);
         const plotX = x - this.leftAxisW;
 
-        // Molette sur l'axe des prix : zoom vertical de l'échelle.
+        // Wheel over the price axis: vertical scale zoom.
         if (x > this.leftAxisW + this.plotW && allowWheelScale) {
           const p = paneAtY(y);
           const sc = p?.scales.get('right');
@@ -1344,7 +1344,7 @@ export class HyperChartImpl implements IChartApi {
         }
         if (plotX < 0 || plotX > this.plotW) return;
 
-        // Défilement horizontal trackpad (`deltaX`) vs zoom molette (`deltaY`).
+        // Trackpad horizontal scroll (`deltaX`) vs wheel zoom (`deltaY`).
         if (Math.abs(e.deltaX) > Math.abs(e.deltaY) && Math.abs(e.deltaX) > 1) {
           this.timeScaleImpl.panByPixels(-e.deltaX);
           return;
@@ -1353,8 +1353,8 @@ export class HyperChartImpl implements IChartApi {
           const modeFactor = e.deltaMode === 1 ? 28 : e.deltaMode === 2 ? 120 : 1;
           const dy = e.deltaY * modeFactor;
           const factor = Math.exp(-dy * 0.0018);
-          // Molette à crans (souris) : zoom amorti. Pavé tactile et pincement (`ctrlKey`, petits pas continus) :
-          // appliqué tel quel, le geste est déjà progressif.
+          // Stepped mouse wheel: damped zoom. Trackpad & pinch (`ctrlKey`, small continuous steps):
+          // applied directly since the gesture is already smooth.
           if (e.ctrlKey || Math.abs(dy) < 40) this.timeScaleImpl.zoomAtCoordinate(plotX, factor);
           else this.timeScaleImpl.zoomSmoothAt(plotX, factor);
         } else if (allowWheelScroll && e.deltaY !== 0) {
@@ -1364,9 +1364,9 @@ export class HyperChartImpl implements IChartApi {
       { passive: false },
     );
 
-    // Clavier, quand le graphique a le focus (Tab ou clic) : ← → défilent (Maj : plus vite), + − ou ↑ ↓ zooment
-    // autour du bord droit, Début remonte au début de l'historique chargé, Fin revient au direct. Sans touche de
-    // modification : Alt, Ctrl et Cmd restent aux raccourcis de l'application.
+    // Keyboard navigation when the chart has focus (Tab or click): ← → pan (Shift: faster), + − or ↑ ↓ zoom
+    // around the right edge, Home jumps to the start of loaded history, End returns to live. Without modifiers:
+    // Alt, Ctrl, and Cmd are left to application shortcuts.
     on('keydown', e => {
       if (e.target !== el || e.altKey || e.ctrlKey || e.metaKey || this.timeline.length === 0) return;
       const ts = this.timeScaleImpl;
@@ -1399,7 +1399,7 @@ export class HyperChartImpl implements IChartApi {
       e.preventDefault();
     });
 
-    // Double-clic sur l'axe des prix ou l'axe du temps : retour immédiat à l'auto-scale / fit.
+    // Double-click on price axis or time axis: immediate reset to auto-scale / live.
     on('dblclick', e => {
       const { x, y } = coordsOf(e);
       const resetCfg =
@@ -1434,7 +1434,7 @@ export class HyperChartImpl implements IChartApi {
       this.timeScaleImpl.stopGlide();
       const { x, y } = coordsOf(e);
 
-      // 1) Séparateur inter-panneaux.
+      // 1) Inter-pane separator.
       const sep = separatorAtY(y);
       if (sep > 0 && x <= this.widthPx) {
         e.preventDefault();
@@ -1443,7 +1443,7 @@ export class HyperChartImpl implements IChartApi {
         return;
       }
 
-      // 2) Glissement vertical sur l'axe des prix à droite.
+      // 2) Vertical drag on the right price axis.
       const axisDragCfg =
         typeof this.opts.handleScale === 'boolean' ? this.opts.handleScale : (this.opts.handleScale.axisPressedMouseMove ?? true);
       const allowPriceAxis = typeof axisDragCfg === 'boolean' ? axisDragCfg : (axisDragCfg.price ?? true);
@@ -1461,7 +1461,7 @@ export class HyperChartImpl implements IChartApi {
         return;
       }
 
-      // 3) Glissement horizontal sur l'axe du temps en bas.
+      // 3) Horizontal drag on the bottom time axis.
       if (this.opts.timeScale.visible && y > this.heightPx - TIME_AXIS_HEIGHT) {
         if (!allowTimeAxis) return;
         e.preventDefault();
@@ -1470,7 +1470,7 @@ export class HyperChartImpl implements IChartApi {
         return;
       }
 
-      // 4) Pan inertiel dans la zone de tracé (capture différée au-delà de 3 px pour laisser passer les clics simples).
+      // 4) Inertial pan in the plot area (capture deferred beyond 3 px so simple clicks pass through).
       const allowPan =
         typeof this.opts.handleScroll === 'boolean'
           ? this.opts.handleScroll
@@ -1496,7 +1496,7 @@ export class HyperChartImpl implements IChartApi {
     on('pointermove', e => {
       const { x, y } = coordsOf(e);
 
-      // Pinch à deux doigts sur écran tactile.
+      // Two-finger pinch on touchscreens.
       if (e.pointerType === 'touch' && this.activeTouches.has(e.pointerId)) {
         this.activeTouches.set(e.pointerId, { x, y });
         if (this.activeTouches.size === 2) {
@@ -1540,7 +1540,7 @@ export class HyperChartImpl implements IChartApi {
             try {
               el.setPointerCapture(e.pointerId);
             } catch {
-              // Ignoré dans les environnements synthétiques sans pointerId actif.
+              // Ignored in synthetic environments without an active pointerId.
             }
           }
           if (g.started) {
@@ -1568,7 +1568,7 @@ export class HyperChartImpl implements IChartApi {
         }
       }
 
-      // Survol libre : curseur de redimensionnement inter-panneaux ou d'axes, et mise à jour du réticule.
+      // Free hover: resize cursor for inter-pane separators or axes, and crosshair update.
       const sep = x <= this.widthPx ? separatorAtY(y) : -1;
       if (sep !== this.hoveredSeparator) {
         this.hoveredSeparator = sep;
@@ -1808,5 +1808,5 @@ export function createSeriesMarkers<T = Time>(series: ISeriesApi<SeriesType>, ma
   };
 }
 
-// Réexporte aussi lowerBoundF64 si utile pour des extensions futures.
+// Also re-export lowerBoundF64 for future extensions.
 export { lowerBoundF64 };

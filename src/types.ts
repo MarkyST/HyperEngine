@@ -1,5 +1,5 @@
-// Contrats publics et structures typées du moteur graphique propriétaire HyperEngine (zéro dépendance externe).
-// Conçu pour offrir une ergonomie 100 % compatible avec ChartView, les mini-graphiques et le tableau de bord serveur.
+// Public contracts and typed structures for the proprietary HyperEngine charting engine (zero external dependencies).
+// Designed for 100% ergonomic compatibility with ChartView, mini-charts, and the server dashboard.
 
 export type UTCTimestamp = number;
 export type Time = number;
@@ -71,7 +71,7 @@ export const AreaSeries: SeriesDefinition<'Area'> = { type: 'Area' };
 export const HistogramSeries: SeriesDefinition<'Histogram'> = { type: 'Histogram' };
 export const BaselineSeries: SeriesDefinition<'Baseline'> = { type: 'Baseline' };
 
-// ── Formats de prix et autoscale ──
+// ── Price formats and autoscale ──
 
 export type PriceFormat =
   | {
@@ -98,7 +98,7 @@ export interface AutoscaleInfo {
 
 export type AutoscaleInfoProvider = (baseImplementation: () => AutoscaleInfo | null) => AutoscaleInfo | null;
 
-// ── Données des séries ──
+// ── Series data ──
 
 export interface WhitespaceData {
   time: Time;
@@ -141,7 +141,7 @@ export interface SeriesDataItemTypeMap {
   Baseline: BaselineData;
 }
 
-// ── Options des séries ──
+// ── Series options ──
 
 export interface SeriesOptionsCommon {
   title: string;
@@ -236,7 +236,7 @@ export type SeriesPartialOptionsMap = {
   [K in SeriesType]: DeepPartial<SeriesOptionsMap[K]>;
 };
 
-// ── Lignes de prix horizontales & marqueurs ──
+// ── Horizontal price lines & markers ──
 
 export interface PriceLineOptions {
   price: number;
@@ -270,7 +270,7 @@ export interface ISeriesMarkersPluginApi<T = Time> {
   detach(): void;
 }
 
-// ── Primitives de rendu personnalisées (Heatmap, Profils, Tracés, Rubans, Compte à rebours) ──
+// ── Custom rendering primitives (Heatmap, Profiles, Drawings, Ribbons, Countdown) ──
 
 export interface MediaCoordinatesRenderingScope {
   context: CanvasRenderingContext2D;
@@ -318,7 +318,7 @@ export interface ISeriesPrimitive<T = Time> {
   timeAxisPaneViews?(): readonly IPrimitivePaneView[];
 }
 
-// ── Filigrane texte (Watermark) ──
+// ── Text watermark ──
 
 export interface WatermarkLine {
   text: string;
@@ -341,7 +341,7 @@ export interface ITextWatermarkPluginApi<T = Time> {
   _timeBrand?: T;
 }
 
-// ── Échelles, Panneaux et Graphique ──
+// ── Scales, Panes, and Chart ──
 
 export interface PriceScaleMargins {
   top: number;

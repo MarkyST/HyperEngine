@@ -1,11 +1,11 @@
-// Benchmark reproductible : HyperEngine vs TradingView lightweight-charts (v5)
-// Exécution : npm run bench
+// Reproducible benchmark: HyperEngine vs TradingView lightweight-charts (v5)
+// Run with: npm run bench
 import { readFileSync } from 'node:fs';
 import { performance } from 'node:perf_hooks';
 import { gzipSync } from 'node:zlib';
 import { JSDOM } from 'jsdom';
 
-// --- Environnement DOM + Canvas 2D mock identique pour les deux moteurs ---
+// --- Identical DOM + instrumented Canvas 2D mock environment for both engines ---
 const dom = new JSDOM('<!doctype html><html><body><div id="root"></div></body></html>', {
   pretendToBeVisual: true,
 });
@@ -57,7 +57,7 @@ globalThis.matchMedia = () => ({
 Object.defineProperty(window, 'matchMedia', { value: globalThis.matchMedia, configurable: true });
 Object.defineProperty(window, 'devicePixelRatio', { value: 2, configurable: true });
 
-// File de rAF contrôlée manuellement pour forcer les frames synchrones de façon équitable.
+// Manually flushed rAF queue to trigger synchronous frames fairly for both engines.
 let rafId = 0;
 const rafQueue = new Map();
 globalThis.requestAnimationFrame = cb => {
@@ -82,7 +82,7 @@ function flushFrames(maxPasses = 4) {
   }
 }
 
-// Compteur global d'appels Canvas 2D partagé entre les deux moteurs
+// Shared Canvas 2D operation & draw-call counters
 let canvasOps = 0;
 let canvasDrawCalls = 0;
 
@@ -168,7 +168,7 @@ function makeContainer(width = 1280, height = 720) {
   return el;
 }
 
-// Générateur déterministe de bougies OHLC
+// Deterministic synthetic OHLC dataset generator
 function generateOhlc(count, startTs = 1_700_000_000, stepSec = 60) {
   const out = new Array(count);
   let price = 50_000;
@@ -190,7 +190,7 @@ function generateOhlc(count, startTs = 1_700_000_000, stepSec = 60) {
   return out;
 }
 
-// Imports dynamiques après initialisation JSDOM
+// Dynamic imports after JSDOM initialization
 const hyper = await import('../dist/index.js');
 const lwc = await import('lightweight-charts');
 
@@ -238,7 +238,7 @@ function benchStreamingUpdates(engine, baseCandles, updateCount = 10_000) {
   let curTime = last.time;
   let curPrice = last.close;
   for (let i = 0; i < updateCount; i++) {
-    // 4 ticks sur la même bougie, puis 1 nouvelle bougie
+    // 4 intra-bar updates followed by 1 new bar append
     if (i % 5 === 4) curTime += 60;
     curPrice += ((i % 7) - 3) * 2.5;
     updates[i] = {
@@ -274,7 +274,7 @@ function benchZoomedOutRender(engine, candles, frames = 30) {
   resetCanvasCounters();
   const t0 = performance.now();
   for (let i = 0; i < frames; i++) {
-    // Léger pan sur toute la plage dézoomée pour forcer un repaint complet
+    // Slight pan across the full zoomed-out range to force a full repaint
     const shift = i * 50;
     chart.timeScale().setVisibleLogicalRange({
       from: shift,
@@ -322,7 +322,7 @@ function benchCrosshairMove(engine, candles, moves = 200) {
   return { avgMs, avgOps, avgDrawCalls };
 }
 
-// --- Exécution des benchmarks ---
+// --- Run benchmarks ---
 console.log('=== HyperEngine vs TradingView lightweight-charts v5 ===');
 console.log(`Node ${process.version} | Platform: ${process.platform} ${process.arch}\n`);
 
@@ -330,7 +330,7 @@ const data10k = generateOhlc(10_000);
 const data50k = generateOhlc(50_000);
 const data100k = generateOhlc(100_000);
 
-// Warmup JIT
+// JIT warmup
 for (const eng of engines) {
   benchSetData(eng, generateOhlc(1_000), 2);
 }
@@ -347,7 +347,7 @@ for (const eng of engines) {
   results[eng.name] = { set10k, set50k, set100k, stream10k, zoom50k, crosshair };
 }
 
-// Tailles de bundle
+// Bundle sizes
 const hyperMin = readFileSync(new URL('../dist/index.min.js', import.meta.url));
 const hyperGz = gzipSync(hyperMin);
 const lwcPath = new URL('../node_modules/lightweight-charts/dist/lightweight-charts.production.mjs', import.meta.url);
@@ -355,52 +355,52 @@ const lwcMin = readFileSync(lwcPath);
 const lwcGz = gzipSync(lwcMin);
 
 const fmt = n => `${n.toFixed(2)} ms`;
-const ratio = (a, b) => (b / a >= 1 ? `${(b / a).toFixed(2)}x plus rapide` : `${(a / b).toFixed(2)}x plus lent`);
+const ratio = (a, b) => (b / a >= 1 ? `${(b / a).toFixed(2)}x faster` : `${(a / b).toFixed(2)}x slower`);
 
 const h = results['HyperEngine'];
 const t = results['TradingView LWC v5'];
 
 console.table([
   {
-    Scénario: 'Chargement setData (10 000 bougies)',
+    Scenario: 'Bulk load setData (10,000 candles)',
     HyperEngine: fmt(h.set10k),
     'TradingView LWC v5': fmt(t.set10k),
-    Comparatif: ratio(h.set10k, t.set10k),
+    Comparison: ratio(h.set10k, t.set10k),
   },
   {
-    Scénario: 'Chargement setData (50 000 bougies)',
+    Scenario: 'Bulk load setData (50,000 candles)',
     HyperEngine: fmt(h.set50k),
     'TradingView LWC v5': fmt(t.set50k),
-    Comparatif: ratio(h.set50k, t.set50k),
+    Comparison: ratio(h.set50k, t.set50k),
   },
   {
-    Scénario: 'Chargement setData (100 000 bougies)',
+    Scenario: 'Bulk load setData (100,000 candles)',
     HyperEngine: fmt(h.set100k),
     'TradingView LWC v5': fmt(t.set100k),
-    Comparatif: ratio(h.set100k, t.set100k),
+    Comparison: ratio(h.set100k, t.set100k),
   },
   {
-    Scénario: 'Streaming temps réel (10 000 ticks update)',
+    Scenario: 'Real-time streaming (10,000 update ticks)',
     HyperEngine: fmt(h.stream10k),
     'TradingView LWC v5': fmt(t.stream10k),
-    Comparatif: ratio(h.stream10k, t.stream10k),
+    Comparison: ratio(h.stream10k, t.stream10k),
   },
   {
-    Scénario: 'Rendu dézoomé 50 000 bougies (ms/frame)',
+    Scenario: 'Zoomed-out render 50,000 candles (ms/frame)',
     HyperEngine: `${h.zoom50k.avgMs.toFixed(2)} ms (${h.zoom50k.avgOps} ops, ${h.zoom50k.avgDrawCalls} draws)`,
     'TradingView LWC v5': `${t.zoom50k.avgMs.toFixed(2)} ms (${t.zoom50k.avgOps} ops, ${t.zoom50k.avgDrawCalls} draws)`,
-    Comparatif: ratio(h.zoom50k.avgMs, t.zoom50k.avgMs),
+    Comparison: ratio(h.zoom50k.avgMs, t.zoom50k.avgMs),
   },
   {
-    Scénario: 'Mouvement réticule sur 10k bougies (ms/frame)',
+    Scenario: 'Crosshair move on 10k candles (ms/frame)',
     HyperEngine: `${h.crosshair.avgMs.toFixed(3)} ms (${h.crosshair.avgOps} ops, ${h.crosshair.avgDrawCalls} draws)`,
     'TradingView LWC v5': `${t.crosshair.avgMs.toFixed(3)} ms (${t.crosshair.avgOps} ops, ${t.crosshair.avgDrawCalls} draws)`,
-    Comparatif: ratio(h.crosshair.avgMs, t.crosshair.avgMs),
+    Comparison: ratio(h.crosshair.avgMs, t.crosshair.avgMs),
   },
   {
-    Scénario: 'Taille du bundle (minifié / gzip)',
+    Scenario: 'Bundle size (minified / gzip)',
     HyperEngine: `${(hyperMin.length / 1024).toFixed(1)} KB / ${(hyperGz.length / 1024).toFixed(1)} KB`,
     'TradingView LWC v5': `${(lwcMin.length / 1024).toFixed(1)} KB / ${(lwcGz.length / 1024).toFixed(1)} KB`,
-    Comparatif: `${((1 - hyperGz.length / lwcGz.length) * 100).toFixed(1)}% plus léger (gzip)`,
+    Comparison: `${((1 - hyperGz.length / lwcGz.length) * 100).toFixed(1)}% smaller (gzip)`,
   },
 ]);

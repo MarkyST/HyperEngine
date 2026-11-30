@@ -1,5 +1,5 @@
-// Garde-fous de l'audit du 29/11/2026 : graduations rondes, décimation en vue dézoomée, redessin sélectif du fond,
-// écouteurs et mémoire rendus à la destruction.
+// Audit guardrails (2026-11-29): round tick intervals, zoomed-out decimation, selective background repaint,
+// and listener/memory cleanup on disposal.
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ColumnarOhlcStore, ColumnarScalarStore, MasterTimeline } from './columnar-data';
 import { type HyperChartImpl } from './hyper-chart';
@@ -23,7 +23,7 @@ interface Op {
   args: number[];
 }
 
-/** Contexte 2D factice qui note chaque appel (nom et arguments). */
+/** Mock 2D context that records every call (name and arguments). */
 function recordingCtx(ops: Op[], canvas: unknown = {}): CanvasRenderingContext2D {
   const grad = { addColorStop: () => {} };
   return new Proxy(
@@ -114,7 +114,7 @@ function fakeDom(): { host: HTMLElement; all: FakeEl[] } {
 
 afterEach(() => vi.unstubAllGlobals());
 
-/** Axe du temps de `n` bougies de `tfSec` secondes, la première à `t0`. */
+/** Time axis with `n` candles of `tfSec` seconds, starting at `t0`. */
 function timeAxis(n: number, tfSec: number, t0: number, spacing: number, width = 1200) {
   const times = new Float64Array(n);
   for (let i = 0; i < n; i++) times[i] = t0 + i * tfSec;
@@ -134,47 +134,46 @@ function timeAxis(n: number, tfSec: number, t0: number, spacing: number, width =
 
 const localOffset = (t: number) => -new Date(t * 1000).getTimezoneOffset() * 60;
 
-describe('axe du temps : graduations sur des instants ronds', () => {
-  it('choisit un pas lisible, jamais plus fin qu’une bougie', () => {
+describe('time axis: ticks on round timestamps', () => {
+  it('picks a readable step, never finer than a single candle', () => {
     expect(pickTimeStep(9_675, 900)).toEqual(expect.objectContaining({ unit: 'sec', n: 10_800 }));
     expect(pickTimeStep(10, 900)).toEqual(expect.objectContaining({ unit: 'sec', n: 900 }));
     expect(pickTimeStep(40 * 86_400, 86_400)).toEqual(expect.objectContaining({ unit: 'month', n: 2 }));
     expect(pickTimeStep(500 * 86_400, 86_400)).toEqual(expect.objectContaining({ unit: 'year', n: 2 }));
   });
 
-  it('bougies 15 min commencées à un quart d’heure quelconque : graduations sur des multiples de 3 h locales', () => {
-    // Première bougie à xx:15 : l'ancien calcul comptait les rangs depuis elle et affichait 16:15, 19:15, 22:15…
+  it('15-min candles starting at an arbitrary quarter-hour: ticks align on local 3h multiples', () => {
+    // First candle at xx:15: the old calculation counted indices from it and showed 16:15, 19:15, 22:15...
     const t0 = 1_764_000_000 - (1_764_000_000 % 3600) + 900;
     const { scale, seen } = timeAxis(2_000, 900, t0, 8);
     const ticks = scale.buildTicks();
     expect(ticks.length).toBeGreaterThanOrEqual(8);
     for (const tick of ticks)
-      expect((tick.time + localOffset(tick.time)) % 10_800, `graduation ${new Date(tick.time * 1000).toISOString()}`).toBe(0);
-    // Écart régulier et sans chevauchement.
+      expect((tick.time + localOffset(tick.time)) % 10_800, `tick ${new Date(tick.time * 1000).toISOString()}`).toBe(0);
+    // Regular spacing with no overlap.
     for (let i = 1; i < ticks.length; i++) expect(ticks[i].x - ticks[i - 1].x).toBeGreaterThan(60);
-    // Le passage de minuit est marqué comme un changement de jour (en gras, numéro du jour).
+    // Crossing midnight is marked as a day change (bold, day number).
     expect(seen.some(s => s.type === TickMarkType.DayOfMonth)).toBe(true);
   });
 
-  it('bougies journalières : une graduation par mois, lue en UTC', () => {
+  it('daily candles: one tick per month, evaluated in UTC', () => {
     const { scale } = timeAxis(900, 86_400, Date.UTC(2024, 0, 10) / 1000, 2.5);
     const ticks = scale.buildTicks();
     expect(ticks.length).toBeGreaterThanOrEqual(4);
     for (const tick of ticks) expect(new Date(tick.time * 1000).getUTCDate()).toBe(1);
   });
 
-  it('trou de cotation : deux graduations ne se chevauchent pas', () => {
+  it('trading gap: adjacent ticks do not overlap', () => {
     const { timeline, scale } = timeAxis(600, 3_600, 1_764_000_000 - (1_764_000_000 % 3600), 6);
-    // Trois jours sans cotation au milieu de la série.
+    // Three days with no quotes in the middle of the series.
     for (let i = 300; i < 600; i++) timeline.times[i] += 3 * 86_400;
     const ticks = scale.buildTicks();
     for (let i = 1; i < ticks.length; i++) expect(ticks[i].x - ticks[i - 1].x).toBeGreaterThan(55);
   });
 });
 
-/** Échelle des prix cadrée sur [lo, hi] dans un panneau de `height` pixels. */
-describe('axe du temps : rang des graduations gardé en mémoire', () => {
-  it('mêmes graduations avec ou sans mémoire, pendant un défilement et après un changement d’options', () => {
+describe('time axis: cached tick mark types', () => {
+  it('produces identical ticks with or without cache during scrolling and after option changes', () => {
     const t0 = 1_764_000_000 - 37 * 900;
     const { scale, timeline, times } = timeAxis(3000, 900, t0, 6);
     const fresh = () => {
@@ -195,7 +194,7 @@ describe('axe du temps : rang des graduations gardé en mémoire', () => {
       cold.scrollToPosition(pos, false);
       expect(scale.buildTicks()).toEqual(cold.buildTicks());
     }
-    // Heures masquées : le rang des mêmes instants change, la mémoire ne doit pas resservir l'ancien.
+    // Hours hidden: the mark type for the same timestamps changes, cache must not serve stale values.
     scale.applyOptions({ timeVisible: false });
     const types = scale.buildTicks().map(t => t.markType);
     expect(types.length).toBeGreaterThan(2);
@@ -204,8 +203,8 @@ describe('axe du temps : rang des graduations gardé en mémoire', () => {
   });
 });
 
-describe('axe du temps : libellés par défaut', () => {
-  it('mêmes libellés que `toLocaleTimeString`, avec des formateurs créés une fois et non à chaque image', () => {
+describe('time axis: default labels', () => {
+  it('matches `toLocaleTimeString`, creating formatters once rather than every frame', () => {
     const n = 400;
     const t0 = 1_764_000_000;
     const times = new Float64Array(n);
@@ -243,6 +242,7 @@ describe('axe du temps : libellés par défaut', () => {
   });
 });
 
+/** Price scale fitted to [lo, hi] inside a pane of `height` pixels. */
 function priceScale(lo: number, hi: number, height: number, mode = PriceScaleMode.Normal): HyperPriceScale {
   const sc = new HyperPriceScale('right', { mode, scaleMargins: { top: 0, bottom: 0 } }, () => {});
   sc.setPaneHeight(height);
@@ -257,7 +257,7 @@ function priceScale(lo: number, hi: number, height: number, mode = PriceScaleMod
   return sc;
 }
 
-describe('vue dézoomée : le coût du tracé suit la largeur de l’écran, pas le nombre de points', () => {
+describe('zoomed-out view: draw cost scales with viewport width, not point count', () => {
   const N = 8_000;
   const WIDTH = 1_200;
 
@@ -268,7 +268,7 @@ describe('vue dézoomée : le coût du tracé suit la largeur de l’écran, pas
     return { timeline, scale, store };
   }
 
-  it('histogramme : une barre par colonne de pixels, et le sommet le plus haut est conservé', () => {
+  it('histogram: one bar per pixel column, preserving the tallest peak', () => {
     const peak = 4_321;
     const { timeline, scale, store } = scalar(
       i => (i === 5_000 ? 100_000 : 100 + (i % 37)),
@@ -289,14 +289,14 @@ describe('vue dézoomée : le coût du tracé suit la largeur de l’écran, pas
     const rects = ops.filter(o => o.name === 'rect');
     expect(rects.length).toBeLessThanOrEqual(WIDTH + 4);
     expect(rects.length).toBeGreaterThan(WIDTH / 2);
-    // Une seule barre par abscisse.
+    // Only one bar per x-coordinate.
     expect(new Set(rects.map(r => r.args[0])).size).toBe(rects.length);
-    // Le pic de 100 000 (une barre sur 8 000) atteint bien le haut du panneau.
+    // The 100,000 peak (1 bar out of 8,000) reaches the top of the pane.
     expect(Math.min(...rects.map(r => r.args[1]))).toBe(0);
     expect(Math.max(...rects.map(r => r.args[3]))).toBe(200);
   });
 
-  it('courbe : enveloppe par colonne, pics haut et bas conservés', () => {
+  it('line: per-column envelope preserving high and low spikes', () => {
     const { timeline, scale, store } = scalar(i => (i === 3_000 ? 1_000 : i === 3_001 ? 0 : 500 + 20 * Math.sin(i / 50)));
     const sc = priceScale(0, 1_000, 300);
     const ops: Op[] = [];
@@ -318,7 +318,7 @@ describe('vue dézoomée : le coût du tracé suit la largeur de l’écran, pas
     expect(ops.filter(o => o.name === 'stroke').length).toBe(1);
   });
 
-  it('courbe avec un trou : le trait s’interrompt au lieu de relier les deux bords', () => {
+  it('line with gap: breaks the stroke instead of bridging across missing points', () => {
     const { timeline, scale, store } = scalar(i => (i >= 2_000 && i < 4_000 ? NaN : 500));
     const sc = priceScale(0, 1_000, 300);
     const ops: Op[] = [];
@@ -335,24 +335,24 @@ describe('vue dézoomée : le coût du tracé suit la largeur de l’écran, pas
   });
 });
 
-describe('échelle des prix', () => {
-  it('logarithmique sur une grande amplitude : graduations 1 – 2 – 5 réparties sur toute la hauteur', () => {
+describe('price scale', () => {
+  it('logarithmic over a wide range: 1-2-5 ticks distributed across the full height', () => {
     const sc = priceScale(80, 120_000, 600, PriceScaleMode.Logarithmic);
     const ticks = sc.buildTicks(undefined, v => String(v));
     expect(ticks.length).toBeGreaterThanOrEqual(6);
     for (const t of ticks) expect(['1', '2', '5']).toContain(String(t.price).replace(/[0.]/g, '')[0]);
-    // Présentes dans la moitié basse comme dans la moitié haute de l'axe.
+    // Present in both the lower half and upper half of the axis.
     expect(ticks.some(t => t.y > 400)).toBe(true);
     expect(ticks.some(t => t.y < 200)).toBe(true);
   });
 
-  it('petit panneau : au moins deux graduations', () => {
+  it('small pane: at least two ticks', () => {
     const sc = priceScale(0, 42_000, 96);
     expect(sc.buildTicks(undefined, v => String(v)).length).toBeGreaterThanOrEqual(2);
   });
 });
 
-describe('compositeur : redessin sélectif et destruction', () => {
+describe('compositor: selective repaint and disposal', () => {
   function mount() {
     const { host, all } = fakeDom();
     const chart = createChart(host, { autoSize: false, width: 1200, height: 720 }) as unknown as HyperChartImpl;
@@ -375,7 +375,7 @@ describe('compositeur : redessin sélectif et destruction', () => {
     return { chart, candles, data, all, layer, clears };
   }
 
-  it('tick dans l’échelle courante : le fond (grille, heatmap, profils) n’est pas redessiné', () => {
+  it('tick within current scale: background (grid, heatmap, profiles) is not repainted', () => {
     const { chart, candles, data, clears } = mount();
     const bg0 = clears('hc-layer-bg');
     const market0 = clears('hc-layer-market');
@@ -386,7 +386,7 @@ describe('compositeur : redessin sélectif et destruction', () => {
     expect(clears('hc-layer-market')).toBe(market0 + 1);
   });
 
-  it('tick qui recadre l’échelle des prix, ou nouvelle bougie : le fond suit', () => {
+  it('tick that rescales price axis, or new candle: background repaints', () => {
     const { chart, candles, data, clears } = mount();
     const last = data[data.length - 1];
     let bg = clears('hc-layer-bg');
@@ -399,7 +399,7 @@ describe('compositeur : redessin sélectif et destruction', () => {
     expect(clears('hc-layer-bg')).toBe(bg + 1);
   });
 
-  it('sans réticule : le calque du réticule n’est ni effacé ni recomposé à chaque tick ou défilement', () => {
+  it('without crosshair: overlay layer is neither cleared nor recomposited on each tick or scroll', () => {
     const { chart, candles, data, clears } = mount();
     const last = data[data.length - 1];
     candles.update({ ...last, close: last.close + 0.5 });
@@ -409,7 +409,7 @@ describe('compositeur : redessin sélectif et destruction', () => {
     chart.timeScale().scrollToPosition(-5, false);
     chart.flushNow();
     expect(clears('hc-layer-overlay')).toBe(idle);
-    // Le réticule paraît : le calque est redessiné ; il part : effacé une fois, puis laissé tel quel.
+    // Crosshair appears: layer is repainted; disappears: cleared once, then left untouched.
     chart.setCrosshairPosition(100, last.time, candles);
     chart.flushNow();
     expect(clears('hc-layer-overlay')).toBe(idle + 1);
@@ -421,7 +421,7 @@ describe('compositeur : redessin sélectif et destruction', () => {
     expect(clears('hc-layer-overlay')).toBe(idle + 2);
   });
 
-  it('remove() : tous les écouteurs sont retirés et la mémoire des calques est rendue', () => {
+  it('remove(): all listeners are detached and canvas layer memory is released', () => {
     const { chart, all } = mount();
     const root = all.find(e => e.className === 'hc-engine-root')!;
     expect(root.listeners.length).toBeGreaterThanOrEqual(7);
@@ -431,8 +431,8 @@ describe('compositeur : redessin sélectif et destruction', () => {
     for (const c of all.filter(e => e.className.startsWith('hc-layer-'))) expect(c.width + c.height).toBe(0);
   });
 
-  it('clavier : Fin ramène au direct, les flèches défilent, + zoome ; Alt et Ctrl sont laissés à l’application', () => {
-    vi.stubGlobal('matchMedia', () => ({ matches: true })); // moins d'animations : effets immédiats, vérifiables
+  it('keyboard: End returns to live, arrows pan, + zooms; Alt and Ctrl are left to the app', () => {
+    vi.stubGlobal('matchMedia', () => ({ matches: true })); // reduced motion: immediate, verifiable effects
     const { chart, all } = mount();
     const root = all.find(e => e.className === 'hc-engine-root')!;
     const key = (k: string, mods: Record<string, boolean> = {}) => {
@@ -465,7 +465,7 @@ describe('compositeur : redessin sélectif et destruction', () => {
     expect(key('a')).toBe(false);
   });
 
-  it('en-tête de panneau au survol : une série sans point à l’instant survolé garde sa dernière valeur', () => {
+  it('pane header on hover: a series with no point at the hovered time keeps its last value', () => {
     const { chart, data } = mount();
     const sparse = chart.addSeries(LineSeries, { title: 'Spot' }, 1);
     sparse.setData([
@@ -479,8 +479,8 @@ describe('compositeur : redessin sélectif et destruction', () => {
   });
 });
 
-describe('caméra : retour au direct en glissant et zoom amorti', () => {
-  it('scrollToRealTime glisse jusqu’au direct, sans le dépasser', () => {
+describe('camera: smooth return to live and damped zoom', () => {
+  it('scrollToRealTime glides to live without overshooting', () => {
     vi.stubGlobal('matchMedia', () => ({ matches: false }));
     const { scale } = timeAxis(2_000, 900, 1_764_000_000, 8);
     scale.scrollToPosition(-300, false);
@@ -496,7 +496,7 @@ describe('caméra : retour au direct en glissant et zoom amorti', () => {
     expect(scale.scrollPosition()).toBe(0);
   });
 
-  it('moins d’animations demandé par l’utilisateur : le retour au direct est immédiat', () => {
+  it('reduced motion requested by user: return to live is immediate', () => {
     vi.stubGlobal('matchMedia', () => ({ matches: true }));
     const { scale } = timeAxis(2_000, 900, 1_764_000_000, 8);
     scale.scrollToPosition(-300, false);
@@ -505,7 +505,7 @@ describe('caméra : retour au direct en glissant et zoom amorti', () => {
     expect(scale.scrollPosition()).toBe(0);
   });
 
-  it('zoom amorti : deux crans se cumulent, et la bougie sous le curseur ne bouge pas', () => {
+  it('damped zoom: two wheel ticks accumulate and the candle under the cursor stays anchored', () => {
     vi.stubGlobal('matchMedia', () => ({ matches: false }));
     const { scale } = timeAxis(2_000, 900, 1_764_000_000, 8);
     const anchorX = 400;
@@ -517,15 +517,15 @@ describe('caméra : retour au direct en glissant et zoom amorti', () => {
     while (scale.stepMotion((t += 16)) && guard++ < 200);
     expect(scale.options().barSpacing).toBeCloseTo(8 * 1.25 * 1.25, 6);
     expect(scale.coordinateToLogical(anchorX)!).toBeCloseTo(focal, 6);
-    // Un geste direct (glisser) interrompt l'animation en cours.
+    // A direct gesture (drag) interrupts the active animation.
     scale.zoomSmoothAt(anchorX, 2);
     scale.stopGlide();
     expect(scale.hasActiveMotion()).toBe(false);
   });
 });
 
-describe('contre-audit post-Claude : sauts dichotomiques, Area/Bar dézoomés, a11y & HUD', () => {
-  it('buildTicks sur 50 000 bougies 1 min s’exécute en O(K log N) (< 15 ms) sans chevauchement', () => {
+describe('counter-audit: binary-search jumps, zoomed-out Area/Bar, a11y & HUD', () => {
+  it('buildTicks on 50,000 1-min candles runs in O(K log N) (< 15 ms) with no overlap', () => {
     const { scale } = timeAxis(50_000, 60, 1_764_000_000, 0.05, 1_440);
     const t0 = performance.now();
     const ticks = scale.buildTicks();
@@ -537,7 +537,7 @@ describe('contre-audit post-Claude : sauts dichotomiques, Area/Bar dézoomés, a
     }
   });
 
-  it('aire (AreaSeries) dézoomée : polygone borné par la largeur d’écran, pics haut et bas conservés', () => {
+  it('zoomed-out AreaSeries: polygon bounded by viewport width, high and low peaks preserved', () => {
     const N = 8_000;
     const WIDTH = 1_200;
     const { timeline, scale, times } = timeAxis(N, 900, 1_764_000_000, 0.15, WIDTH);
@@ -569,7 +569,7 @@ describe('contre-audit post-Claude : sauts dichotomiques, Area/Bar dézoomés, a
     expect(ops.filter(o => o.name === 'fill').length).toBe(1);
   });
 
-  it('bâtons OHLC (BarSeries) dézoomés : un seul segment par colonne pixel, extrêmes conservés', () => {
+  it('zoomed-out BarSeries: single segment per pixel column, extremes preserved', () => {
     const N = 8_000;
     const WIDTH = 1_200;
     const { timeline, scale, times } = timeAxis(N, 900, 1_764_000_000, 0.15, WIDTH);
@@ -600,7 +600,7 @@ describe('contre-audit post-Claude : sauts dichotomiques, Area/Bar dézoomés, a
     expect(Math.max(...allY)).toBeCloseTo(300, 6);
   });
 
-  it('aria-label dynamique EN/FR et masque de fond sous la pastille temporelle du réticule', () => {
+  it('dynamic EN/FR aria-label and background mask under crosshair time pill', () => {
     const { host, all } = fakeDom();
     const chart = createChart(host, {
       autoSize: false,
@@ -624,13 +624,13 @@ describe('contre-audit post-Claude : sauts dichotomiques, Area/Bar dézoomés, a
     chart.setCrosshairPosition(105, t0 + 900, candles);
     chart.flushNow();
     const overlayOps = all.find(e => e.className === 'hc-layer-overlay')!.ops;
-    // Deux masques `fillRect` sont peints (axe des prix à droite + axe du temps en bas) avant les `roundRect`.
+    // Two `fillRect` masks are painted (right price axis + bottom time axis) before the `roundRect` pills.
     expect(overlayOps.filter(o => o.name === 'fillRect').length).toBeGreaterThanOrEqual(2);
     chart.remove();
   });
 });
 
-describe('bougies creuses en vue dézoomée (revérification du 29/11/2026)', () => {
+describe('hollow candles when zoomed out (2026-11-29 re-verification)', () => {
   const N = 300;
   const hollow = (wickVisible: boolean): CandlestickSeriesOptions =>
     ({
@@ -645,7 +645,7 @@ describe('bougies creuses en vue dézoomée (revérification du 29/11/2026)', ()
       borderDownColor: '#FF5C7A',
     }) as CandlestickSeriesOptions;
 
-  /** Toutes les bougies sont haussières : rien d'autre qu'elles ne peut être peint. */
+  /** All candles are bullish: nothing else can be painted. */
   function draw(spacing: number, wickVisible: boolean): Op[] {
     const { timeline, scale, times } = timeAxis(N, 900, 1_764_000_000, spacing, 1_200);
     const store = new ColumnarOhlcStore();
@@ -656,18 +656,18 @@ describe('bougies creuses en vue dézoomée (revérification du 29/11/2026)', ()
   }
   const painted = (ops: Op[]) => ops.filter(o => o.name === 'rect').length + ops.filter(o => o.name === 'lineTo').length;
 
-  it('entre la décimation et 1,2 px par bougie : les haussières restent peintes', () => {
+  it('between decimation and 1.2 px per candle: bullish candles remain painted', () => {
     for (const spacing of [0.6, 0.8, 1.0, 1.15]) {
       const ops = draw(spacing, true);
-      expect(painted(ops), `espacement ${spacing}`).toBeGreaterThan(N / 2);
+      expect(painted(ops), `spacing ${spacing}`).toBeGreaterThan(N / 2);
       expect(ops.some(o => o.name === 'fill' || o.name === 'stroke')).toBe(true);
     }
   });
 
-  it('mèches masquées, corps trop étroit pour un contour : les haussières restent peintes', () => {
+  it('wicks hidden, body too narrow for a border: bullish candles remain painted', () => {
     for (const spacing of [1.5, 2.5, 3.5]) {
       const ops = draw(spacing, false);
-      expect(ops.filter(o => o.name === 'rect').length, `espacement ${spacing}`).toBeGreaterThan(N / 2);
+      expect(ops.filter(o => o.name === 'rect').length, `spacing ${spacing}`).toBeGreaterThan(N / 2);
       expect(ops.some(o => o.name === 'fill')).toBe(true);
     }
   });

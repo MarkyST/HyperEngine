@@ -1,5 +1,5 @@
-// Stockage colonnaire Float64Array haute performance et pyramide de décimation M4 LOD (×4, ×16, ×64, ×256).
-// Permet des mises à jour temps réel en O(1) sans allocation GC et un rendu exact des mèches extrêmes sur 50 000+ bougies.
+// High-performance Float64Array columnar storage and M4 LOD decimation pyramid (x4, x16, x64, x256).
+// Enables O(1) zero-GC real-time updates and exact extreme wick rendering across 50,000+ candles.
 
 import type { BaselineData, OhlcData, SingleValueData, WhitespaceData } from './types';
 
@@ -36,7 +36,7 @@ export interface BaselinePointStyle {
   bottomFillColor2?: string;
 }
 
-/** Recherche binaire O(log N) du premier indice k tel que arr[k] >= target (dans [0..len)). */
+/** O(log N) binary search for the first index k where arr[k] >= target (within [0..len)). */
 export function lowerBoundF64(arr: Float64Array, len: number, target: number): number {
   let lo = 0;
   let hi = len;
@@ -48,7 +48,7 @@ export function lowerBoundF64(arr: Float64Array, len: number, target: number): n
   return lo;
 }
 
-/** Recherche binaire exacte O(log N) : renvoie l'indice k où arr[k] === target, ou -1. */
+/** Exact O(log N) binary search: returns index k where arr[k] === target, or -1. */
 export function binarySearchF64(arr: Float64Array, len: number, target: number): number {
   let lo = 0;
   let hi = len - 1;
@@ -81,12 +81,12 @@ function growI32(src: Int32Array, newCap: number, len: number): Int32Array<Array
   return dst;
 }
 
-/** Axe temporel maître unifié de toutes les séries d'un graphique. */
+/** Unified master timeline shared by all series in a chart. */
 export class MasterTimeline {
   times = new Float64Array(256);
   length = 0;
   private cap = 256;
-  /** Pas médian estimé en secondes entre deux échantillons consécutifs (pour extrapoler avant 0 et après N-1). */
+  /** Estimated median step in seconds between consecutive samples (used to extrapolate before 0 and after N-1). */
   stepSec = 60;
 
   rebuildFrom(seriesTimes: readonly { times: Float64Array; length: number }[]): void {
@@ -95,7 +95,7 @@ export class MasterTimeline {
       this.length = 0;
       return;
     }
-    // Cas ultra-majoritaire (> 99 %) : la série principale (bougies ou métrique primaire) porte déjà tous les instants.
+    // Overwhelmingly common case (>99%): the primary series (candles or primary metric) already contains all timestamps.
     let primary = nonEmpty[0];
     for (let i = 1; i < nonEmpty.length; i++) {
       if (nonEmpty[i].length > primary.length) primary = nonEmpty[i];
@@ -109,7 +109,7 @@ export class MasterTimeline {
         allCovered = false;
         break;
       }
-      // Vérifie un échantillon léger (début, milieu, fin) pour détecter un pas différent.
+      // Check a lightweight sample (start, middle, end) to detect a differing step.
       const mid = s.length >>> 1;
       if (
         binarySearchF64(primary.times, primary.length, t0) < 0 ||
@@ -128,7 +128,7 @@ export class MasterTimeline {
       return;
     }
 
-    // Fusion triée sans doublons (k-way merge léger).
+    // Sorted deduplicated merge (lightweight k-way merge).
     let totalMax = 0;
     for (const s of nonEmpty) totalMax += s.length;
     this.ensureCap(totalMax);
@@ -154,7 +154,7 @@ export class MasterTimeline {
     this.computeStep();
   }
 
-  /** Ajoute un instant strictement supérieur à la fin en O(1) ; renvoie vrai si la longueur a augmenté. */
+  /** Appends a strictly newer timestamp at the end in O(1); returns true if length increased. */
   appendIfNewer(t: number): boolean {
     if (this.length === 0) {
       this.ensureCap(1);
@@ -177,7 +177,7 @@ export class MasterTimeline {
     return binarySearchF64(this.times, this.length, t);
   }
 
-  /** Indice logique fractionnaire pour un timestamp arbitraire (interpolé ou extrapolé). */
+  /** Fractional logical index for an arbitrary timestamp (interpolated or extrapolated). */
   logicalOfTime(t: number): number {
     const n = this.length;
     if (n === 0) return 0;
@@ -192,7 +192,7 @@ export class MasterTimeline {
     return span > 0 ? prev + (t - this.times[prev]) / span : prev;
   }
 
-  /** Timestamp associé à un rang logique entier (extrapolé hors bornes). */
+  /** Timestamp associated with an integer logical index (extrapolated out of bounds). */
   timeAtLogical(logical: number): number | null {
     const n = this.length;
     if (n === 0) return null;
@@ -211,7 +211,7 @@ export class MasterTimeline {
   private computeStep(): void {
     const n = this.length;
     if (n < 2) return;
-    // Échantillonne jusqu'à 7 écarts consécutifs près de la fin pour ignorer un trou isolé.
+    // Sample up to 7 consecutive gaps near the end to ignore isolated missing bars.
     const diffs: number[] = [];
     const start = Math.max(1, n - 8);
     for (let i = start; i < n; i++) {
@@ -224,7 +224,7 @@ export class MasterTimeline {
   }
 }
 
-/** Stockage colonnaire OHLC (Candlestick / Bar) + pyramide M4 LOD à mise à jour O(1). */
+/** Columnar OHLC storage (Candlestick / Bar) with O(1)-updatable M4 LOD pyramid. */
 export class ColumnarOhlcStore {
   times = new Float64Array(256);
   opens = new Float64Array(256);
@@ -275,7 +275,7 @@ export class ColumnarOhlcStore {
     this.rebuildAllLods();
   }
 
-  /** Mise à jour en place ou ajout en queue en O(1) (ou O(log N) pour historicalUpdate). */
+  /** In-place update or tail append in O(1) (or O(log N) for historical updates). */
   update(row: OhlcData | WhitespaceData): 'append' | 'replace' | 'ignore' {
     const t = row.time;
     const n = this.length;
@@ -311,10 +311,10 @@ export class ColumnarOhlcStore {
     return action;
   }
 
-  /** Choisit le niveau M4 optimal pour un espacement horizontal en pixels donné. */
+  /** Selects the optimal M4 LOD level for a given horizontal bar spacing in pixels. */
   chooseLod(barSpacingPx: number): OhlcLodPyramid | null {
     if (this.length < 512 || barSpacingPx >= 1.1) return null;
-    // On garantit qu'un bucket couvre au maximum ~1,15 pixel écran : aucune perte visuelle de mèche haute/basse.
+    // Ensure each bucket spans at most ~1.15 screen pixels so high/low wicks are never visually lost.
     const maxStride = Math.max(1, Math.floor(1.15 / Math.max(0.001, barSpacingPx)));
     let chosen: OhlcLodPyramid | null = null;
     for (const lod of this.lods) {
@@ -323,7 +323,7 @@ export class ColumnarOhlcStore {
     return chosen;
   }
 
-  /** Renvoie le dernier cours de clôture valide, et son indice. */
+  /** Returns the last valid close price along with its index. */
   lastValid(): { index: number; time: number; open: number; close: number } | null {
     for (let i = this.length - 1; i >= 0; i--) {
       const c = this.closes[i];
@@ -332,7 +332,7 @@ export class ColumnarOhlcStore {
     return null;
   }
 
-  /** Extrêmes [min, max] sur la plage d'indices locaux [i0..i1] incluse (en O(N/stride) via LOD sur grandes fenêtres !). */
+  /** [min, max] extrema over the inclusive local index range [i0..i1] (O(N/stride) via LOD on large windows). */
   minMaxInLocalRange(i0: number, i1: number): [number, number] | null {
     const start = Math.max(0, i0);
     const end = Math.min(this.length - 1, i1);
@@ -340,7 +340,7 @@ export class ColumnarOhlcStore {
     let lo = Infinity;
     let hi = -Infinity;
     const span = end - start + 1;
-    // Accélération M4 : au-delà de 256 barres visibles, les blocs intérieurs de 64 sont lus en 1 instruction.
+    // M4 acceleration: beyond 256 visible bars, interior 64-bar blocks are read in a single step.
     const lod64 = span >= 256 ? this.lods[2] : null;
     if (lod64 && lod64.length > 0) {
       const bStart = Math.ceil(start / 64);
@@ -457,7 +457,7 @@ export class ColumnarOhlcStore {
   }
 }
 
-/** Stockage colonnaire scalaire (Line / Area / Histogram / Baseline) + enveloppe M4 min/max. */
+/** Columnar scalar storage (Line / Area / Histogram / Baseline) with M4 min/max envelope. */
 export class ColumnarScalarStore {
   times = new Float64Array(256);
   values = new Float64Array(256);
@@ -529,7 +529,7 @@ export class ColumnarScalarStore {
       if (pos < n && this.times[pos] === t) {
         idx = pos;
       } else {
-        // Insertion rare en milieu/fin de série partielle (ex. indicateur qui acquiert son premier point à `pos`).
+        // Rare mid/tail insertion into a partial series (e.g. an indicator acquiring its first point at `pos`).
         this.ensureCap(n + 1);
         this.times.copyWithin(pos + 1, pos, n);
         this.values.copyWithin(pos + 1, pos, n);

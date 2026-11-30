@@ -1,5 +1,5 @@
-// Modèle du graphique : séries (données colonnaires, options, lignes de prix, primitives) et panneaux (échelles).
-// Extrait de hyper-chart.ts (audit du 29/11/2026) : le compositeur ne garde que la mise en page, le rendu et les gestes.
+// Chart model: series (columnar data, options, price lines, primitives) and panes (scales).
+// Extracted from hyper-chart.ts (2026-11-29 audit): the compositor only handles layout, rendering, and gestures.
 
 import { Dirty } from './dirty';
 import type { HyperChartImpl } from './hyper-chart';
@@ -319,7 +319,7 @@ export class InternalSeries<T extends SeriesType = SeriesType> implements ISerie
     return this.pane;
   }
 
-  // ── Implémentation SeriesAutoscaleSource ──
+  // ── SeriesAutoscaleSource implementation ──
 
   computeBaseAutoscale(): AutoscaleInfo | null {
     const r = this.host.timeScaleImpl.getVisibleLogicalRange();
@@ -431,9 +431,9 @@ export class InternalSeries<T extends SeriesType = SeriesType> implements ISerie
   }
 
   /**
-   * Dernière valeur connue à `time` ou avant (en-têtes de panneaux au survol) : une série sans point exactement à
-   * l'instant survolé (pas de cotation, grille de temps plus large) garde sa valeur précédente au lieu de disparaître
-   * de l'en-tête, ce qui décalait les valeurs suivantes d'un cran.
+   * Last known value at or before `time` (for pane headers on hover): a series without a point at the exact
+   * hovered timestamp (missing tick, coarser time grid) keeps its previous value instead of disappearing
+   * from the header, which previously shifted subsequent values by one slot.
    */
   valueAtOrBefore(time: number): number | null {
     const ohlc = this.isOhlc();
@@ -442,7 +442,7 @@ export class InternalSeries<T extends SeriesType = SeriesType> implements ISerie
     const n = ohlc ? this.ohlc.length : this.scalar.length;
     let i = lowerBoundF64(times, n, time);
     if (i >= n || times[i] > time) i--;
-    // Remonte au plus quelques points vides (trous volontaires d'une courbe) sans parcourir toute la série.
+    // Walk back at most a few empty points (intentional gaps in a curve) without scanning the entire series.
     for (let k = 0; i >= 0 && k < 64; i--, k++) {
       const v = values[i];
       if (Number.isFinite(v)) return v;

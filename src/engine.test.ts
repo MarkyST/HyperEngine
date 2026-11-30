@@ -107,8 +107,8 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-describe('HyperEngine — ColumnarOhlcStore & pyramide M4 LOD (50 000 bougies)', () => {
-  it('préserve exactement les mèches extrêmes min/max sur 50 000 bougies et met à jour les buckets en O(1)', () => {
+describe('HyperEngine — ColumnarOhlcStore & M4 LOD pyramid (50,000 candles)', () => {
+  it('preserves exact extreme min/max wicks across 50,000 candles and updates buckets in O(1)', () => {
     const store = new ColumnarOhlcStore();
     const N = 50_000;
     const rows = new Array(N);
@@ -119,7 +119,7 @@ describe('HyperEngine — ColumnarOhlcStore & pyramide M4 LOD (50 000 bougies)',
       const delta = Math.sin(i * 0.13) * 80 + Math.cos(i * 0.03) * 40;
       const o = px;
       const c = o + delta;
-      // Injecte un flash-crash et un spike extrême isolés pour vérifier qu'aucun niveau LOD ne les lisse.
+      // Inject an isolated flash crash and extreme spike to verify no LOD level smooths them out.
       const h = i === 17_777 ? 148_500 : Math.max(o, c) + 25;
       const l = i === 33_333 ? 41_200 : Math.min(o, c) - 25;
       if (h > globalHigh) globalHigh = h;
@@ -136,7 +136,7 @@ describe('HyperEngine — ColumnarOhlcStore & pyramide M4 LOD (50 000 bougies)',
     expect(lod256?.lows[Math.floor(33_333 / 256)]).toBe(41_200);
     expect(store.minMaxInLocalRange(0, N - 1)).toEqual([globalLow, globalHigh]);
 
-    // Mise à jour O(1) en direct : un nouveau sommet sur la dernière bougie remonte immédiatement dans tous les LOD.
+    // Live O(1) update: a new high on the last candle propagates immediately to all LOD levels.
     const lastT = 1_700_000_000 + (N - 1) * 60;
     store.update({ time: lastT, open: px, high: 199_999, low: px - 10, close: 199_500 });
     expect(store.minMaxInLocalRange(0, N - 1)).toEqual([globalLow, 199_999]);
@@ -147,7 +147,7 @@ describe('HyperEngine — ColumnarOhlcStore & pyramide M4 LOD (50 000 bougies)',
     expect(store.lastValid()?.close).toBe(200_800);
   });
 
-  it('gère les séries scalaires avec trous (whitespace) et insertion en milieu de série', () => {
+  it('handles scalar series with whitespace gaps and mid-series insertion', () => {
     const scalar = new ColumnarScalarStore();
     scalar.setData([{ time: 100, value: 10 }, { time: 200 }, { time: 300, value: 30, color: '#ff0000' }]);
     expect(scalar.length).toBe(3);
@@ -160,8 +160,8 @@ describe('HyperEngine — ColumnarOhlcStore & pyramide M4 LOD (50 000 bougies)',
   });
 });
 
-describe('HyperEngine — Échelles Temps/Prix & Caméra Cinétique', () => {
-  it('garantit la réversibilité exacte logical <-> coordonnée et l’invariance du point focal au zoom', () => {
+describe('HyperEngine — Time/Price Scales & Kinetic Camera', () => {
+  it('guarantees exact logical <-> coordinate reversibility and focal point invariance on zoom', () => {
     const tl = new MasterTimeline();
     const times = new Float64Array(1000);
     for (let i = 0; i < 1000; i++) times[i] = 1_700_000_000 + i * 300;
@@ -194,7 +194,7 @@ describe('HyperEngine — Échelles Temps/Prix & Caméra Cinétique', () => {
     expect(ts.scrollPosition()).toBeLessThan(pos0);
   });
 
-  it('projette et inverse exactement les prix en modes Normal, Logarithmique et Pourcentage', () => {
+  it('projects and inverts prices accurately in Normal, Logarithmic, and Percentage modes', () => {
     const src = {
       visible: true,
       computeBaseAutoscale: () => ({ priceRange: { minValue: 50_000, maxValue: 100_000 } }),
@@ -221,8 +221,8 @@ describe('HyperEngine — Échelles Temps/Prix & Caméra Cinétique', () => {
   });
 });
 
-describe('HyperEngine — Compositeur 4 calques, multi-panneaux, primitives & capture', () => {
-  it('monte 4 calques Canvas sans innerHTML, gère plusieurs panneaux, primitives et takeScreenshot()', () => {
+describe('HyperEngine — 4-layer compositor, multi-pane, primitives & screenshot', () => {
+  it('mounts 4 Canvas layers without innerHTML, handles multiple panes, primitives, and takeScreenshot()', () => {
     const drawOps: string[] = [];
     const host = installFakeDom(drawOps);
 

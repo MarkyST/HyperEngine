@@ -1,4 +1,4 @@
-// Options par défaut du graphique, complétées par celles de l’appelant. Extrait de hyper-chart.ts (audit du 29/11/2026).
+// Default chart options, merged with caller-provided overrides. Extracted from hyper-chart.ts (2026-11-29 audit).
 
 import { type ChartOptions, ColorType, CrosshairMode, type DeepPartial, LineStyle, PriceScaleMode } from './types';
 

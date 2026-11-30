@@ -1,4 +1,4 @@
-// Point d'entrée unique du moteur propriétaire HyperEngine (remplacement intégral de lightweight-charts).
+// Single entry point for the proprietary HyperEngine charting engine (full replacement for lightweight-charts).
 export {
   AreaSeries,
   type AreaSeriesOptions,

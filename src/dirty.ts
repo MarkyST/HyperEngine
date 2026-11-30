@@ -1,4 +1,4 @@
-// Drapeaux d’invalidation par calque du compositeur (un bit par calque, plus la mise en page).
+// Per-layer compositor invalidation flags (one bit per layer, plus layout).
 export const Dirty = {
   None: 0,
   Layout: 1 << 0,

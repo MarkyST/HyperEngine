@@ -1,6 +1,6 @@
-// Rendu vectoriel Canvas 2D batché haute performance de toutes les familles de séries de HyperEngine :
-// Candlestick (pleines & creuses + LOD M4), Bar (OHLC), Line (Simple, WithSteps, points, couleurs par segment),
-// Area (dégradé vertical), Histogram (volume, strates empilées, MACD) et Baseline (taux de financement dynamique).
+// High-performance batched Canvas 2D vector rendering for all HyperEngine series families:
+// Candlestick (filled & hollow + M4 LOD), Bar (OHLC), Line (Simple, WithSteps, points, per-segment colors),
+// Area (vertical gradient), Histogram (volume, stacked layers, MACD), and Baseline (dynamic funding rate).
 
 import { binarySearchF64, type ColumnarOhlcStore, type ColumnarScalarStore, lowerBoundF64, type MasterTimeline } from './columnar-data';
 import type { HyperPriceScale, HyperTimeScale } from './scales-and-camera';
@@ -43,7 +43,7 @@ function isTransparent(color: string | undefined): boolean {
   return color === 'transparent' || color === 'rgba(0, 0, 0, 0)' || color === 'rgba(0,0,0,0)';
 }
 
-/** Convertit un timestamp de série en abscisse X rapide (O(1) si aligné sur la timeline maîtresse, sinon O(log N)). */
+/** Converts a series timestamp to a fast X coordinate (O(1) if aligned with the master timeline, otherwise O(log N)). */
 function resolveX(
   time: number,
   localIndex: number,
@@ -58,7 +58,7 @@ function resolveX(
   return timeScale.logicalToCoordinate(masterIdx);
 }
 
-/** Détermine le décalage direct en O(1) lorsque `store.times` est une tranche contiguë de `timeline.times`. */
+/** Determines the direct offset in O(1) when `store.times` is a contiguous slice of `timeline.times`. */
 export function detectMasterOffset(storeTimes: Float64Array, storeLen: number, timeline: MasterTimeline): number {
   if (storeLen === 0 || timeline.length === 0) return -1;
   if (storeLen === timeline.length && storeTimes[0] === timeline.times[0] && storeTimes[storeLen - 1] === timeline.times[storeLen - 1]) {
@@ -71,7 +71,7 @@ export function detectMasterOffset(storeTimes: Float64Array, storeLen: number, t
   return -1;
 }
 
-/** Bornes locales `[i0, i1]` visibles pour la plage logique `[from, to]` de la timeline maîtresse. */
+/** Visible local bounds `[i0, i1]` for the logical range `[from, to]` on the master timeline. */
 export function visibleLocalSpan(
   storeTimes: Float64Array,
   storeLen: number,
@@ -94,7 +94,7 @@ export function visibleLocalSpan(
   return i0 <= i1 ? [i0, i1] : null;
 }
 
-// ── 1. Candlesticks (pleines, creuses & LOD M4) ──
+// ── 1. Candlesticks (filled, hollow & M4 LOD) ──
 
 export function drawCandlestickSeries(
   ctx: CanvasRenderingContext2D,
@@ -121,13 +121,13 @@ export function drawCandlestickSeries(
   const spacing = timeScale.options().barSpacing;
   const offset = detectMasterOffset(store.times, store.length, timeline);
 
-  // Mode dézoomé M4 LOD : agrégation min/max exacte par colonne pixel (50 000+ bougies < 1 ms).
+  // Zoomed-out M4 LOD mode: exact min/max aggregation per pixel column (50,000+ candles in < 1 ms).
   const lod = store.chooseLod(spacing);
   if (lod && !store.colors) {
     const b0 = Math.max(0, Math.floor(i0 / lod.stride));
     const b1 = Math.min(lod.length - 1, Math.floor(i1 / lod.stride));
     const colW = Math.max(1, Math.round(spacing * lod.stride));
-    // Bougies creuses à mèche transparente : la couleur du contour, sinon elles disparaissaient en vue dézoomée.
+    // Hollow candles with transparent wicks: fall back to border color so they don't vanish when zoomed out.
     const upStroke = [opts.wickUpColor, opts.upColor, opts.borderUpColor].find(c => !isTransparent(c)) ?? opts.upColor;
     if (!isTransparent(upStroke)) {
       ctx.beginPath();
@@ -174,7 +174,7 @@ export function drawCandlestickSeries(
   const halfW = (bodyW - 1) * 0.5;
   const hollowUp = isTransparent(opts.upColor) && opts.borderVisible;
 
-  // 1) Mèches batchées en 2 appels GPU/Canvas (haussier puis baissier), coupées autour des bougies creuses.
+  // 1) Wicks batched into 2 GPU/Canvas draw calls (bullish then bearish), split around hollow bodies.
   if (opts.wickVisible && spacing >= 1.2) {
     for (const upPass of [true, false]) {
       const wickColor = upPass ? opts.wickUpColor : opts.wickDownColor;
@@ -216,15 +216,15 @@ export function drawCandlestickSeries(
     }
   }
 
-  // 2) Corps pleins batchés en 2 appels `fill()` (haussier puis baissier).
+  // 2) Solid bodies batched into 2 `fill()` calls (bullish then bearish).
   for (const upPass of [true, false]) {
     let fillColor = upPass ? opts.upColor : opts.downColor;
     const borderColor = upPass ? opts.borderUpColor : opts.borderDownColor;
     let hasFill = !isTransparent(fillColor);
     const hasBorder = opts.borderVisible && !isTransparent(borderColor) && bodyW >= 3;
-    // Bougie creuse (corps transparent) trop étroite pour un contour : peinte pleine, de la couleur de son contour ou
-    // à défaut de sa mèche. Sans cela elle n'était plus dessinée du tout en vue dézoomée (ni corps, ni contour, et
-    // pas de mèche sous 1,2 px par bougie ou quand les mèches sont masquées).
+    // Hollow candle (transparent body) too narrow for a border: draw it solid using its border color or
+    // wick color. Otherwise it wouldn't render at all when zoomed out (no body, no border, and no wick
+    // below 1.2 px per candle or when wicks are hidden).
     if (!hasFill && bodyW < 3) {
       const wickColor = upPass ? opts.wickUpColor : opts.wickDownColor;
       const solid = opts.borderVisible && !isTransparent(borderColor) ? borderColor : wickColor;
@@ -271,7 +271,7 @@ export function drawCandlestickSeries(
     }
   }
 
-  // 3) Bougies à couleur individuelle éventuelle.
+  // 3) Optional per-candle custom colors.
   if (store.colors) {
     for (let i = i0; i <= i1; i++) {
       const custom = store.colors[i];
@@ -290,7 +290,7 @@ export function drawCandlestickSeries(
   }
 }
 
-// ── 2. BarSeries (OHLC en bâtons américains) ──
+// ── 2. BarSeries (OHLC bars) ──
 
 export function drawBarSeries(
   ctx: CanvasRenderingContext2D,
@@ -313,8 +313,8 @@ export function drawBarSeries(
   ctx.lineWidth = opts.thinBars ? 1 : spacing >= 6 ? 1.5 : 1;
   ctx.setLineDash([]);
 
-  // Vue dézoomée (< 1 px par bougie) : une seule barre verticale min/max par colonne pixel, orientée selon l'ouverture
-  // et la clôture de la colonne (et accélérée par les pyramides M4 lorsque disponibles).
+  // Zoomed-out view (< 1 px per candle): one vertical min/max bar per pixel column, colored by the column's
+  // first open and last close (accelerated by M4 pyramids when available).
   if (spacing < 1) {
     const lod = store.chooseLod(spacing);
     if (lod && spacing * lod.stride >= 1) {
@@ -432,7 +432,7 @@ export function drawBarSeries(
   }
 }
 
-// ── 3. LineSeries & AreaSeries (Simple, WithSteps, points isolés, couleurs par segment, LOD scalaire) ──
+// ── 3. LineSeries & AreaSeries (Simple, WithSteps, point markers, per-segment colors, scalar LOD) ──
 
 export function drawLineOrAreaSeries(
   ctx: CanvasRenderingContext2D,
@@ -458,7 +458,7 @@ export function drawLineOrAreaSeries(
   const offset = detectMasterOffset(store.times, store.length, timeline);
   const steps = opts.lineType === LineType.WithSteps;
 
-  // Points isolés (ex. Parabolic SAR, repères ponctuels).
+  // Isolated point markers (e.g. Parabolic SAR, discrete markers).
   if (pointMarkers) {
     const r = ('pointMarkersRadius' in opts ? opts.pointMarkersRadius : undefined) ?? 1.5;
     let currentFill = '';
@@ -481,7 +481,7 @@ export function drawLineOrAreaSeries(
     if (!lineVisible && !isArea) return;
   }
 
-  // Enveloppe M4 rapide pour les courbes simples très denses (> 2 500 points visibles).
+  // Fast M4 envelope for very dense simple curves (> 2,500 visible points).
   const spacing = timeScale.options().barSpacing;
   const lod = !isArea && !steps && !store.colors ? store.chooseLod(spacing) : null;
   if (lod && lineVisible && !isTransparent(lineColor)) {
@@ -519,7 +519,7 @@ export function drawLineOrAreaSeries(
     return;
   }
 
-  // Remplissage Area par séquences continues (coupe proprement sur les points `{ time }` sans valeur).
+  // Area fill by contiguous runs (cleanly splits across whitespace `{ time }` points).
   if (isArea) {
     const areaOpts = opts as AreaSeriesOptions;
     if (!isTransparent(areaOpts.topColor) || !isTransparent(areaOpts.bottomColor)) {
@@ -602,7 +602,7 @@ export function drawLineOrAreaSeries(
   applyLineDash(ctx, opts.lineStyle);
   ctx.lineJoin = 'round';
 
-  // Cas fréquent sans couleurs par point : un seul chemin continu !
+  // Common case without per-point colors: a single continuous path.
   if (!store.colors) {
     if (isTransparent(lineColor)) {
       ctx.setLineDash([]);
@@ -610,9 +610,9 @@ export function drawLineOrAreaSeries(
     }
     ctx.beginPath();
     ctx.strokeStyle = lineColor;
-    // Vue dézoomée (plus de deux points par pixel) : enveloppe par colonne de pixels, calculée à la volée — premier,
-    // plus bas, plus haut et dernier point de la colonne. Aucun pic n'est écrêté, et le tracé ne dépend plus du
-    // nombre de points mais de la largeur de l'écran. Les pyramides (`chooseLod`) prennent le relais au-delà.
+    // Zoomed-out view (more than two points per pixel): on-the-fly per-pixel-column envelope (first, min, max,
+    // last point in each column). No peaks are clipped, and draw cost scales with screen width rather than
+    // point count. M4 pyramids (`chooseLod`) take over at higher densities.
     if (!steps && spacing < 0.5) {
       let col = NaN;
       let yFirst = 0;
@@ -636,7 +636,7 @@ export function drawLineOrAreaSeries(
         const x = Number.isFinite(v) ? resolveX(store.times[i], i, offset, timeline, timeScale) : null;
         const y = x === null ? null : priceScale.priceToCoordinate(v);
         if (x === null || y === null) {
-          // Trou dans la série : le trait s'interrompt.
+          // Gap in the series: break the stroke.
           flush();
           pen = false;
           continue;
@@ -689,7 +689,7 @@ export function drawLineOrAreaSeries(
     return;
   }
 
-  // Courbe à segments colorés (ex. VWAP avec saut `'transparent'` entre séances, Supertrend, Hull MA).
+  // Multi-colored segment curve (e.g. VWAP with `'transparent'` session breaks, Supertrend, Hull MA).
   let currentColor = '';
   let pathOpen = false;
   let prevY = 0;
@@ -738,7 +738,7 @@ export function drawLineOrAreaSeries(
   ctx.setLineDash([]);
 }
 
-// ── 4. HistogramSeries (Volume, Piles par marché, MACD) ──
+// ── 4. HistogramSeries (Volume, Per-exchange stacks, MACD) ──
 
 export function drawHistogramSeries(
   ctx: CanvasRenderingContext2D,
@@ -762,12 +762,12 @@ export function drawHistogramSeries(
   const yBaseRaw = priceScale.priceToCoordinate(opts.base);
   const yBase = yBaseRaw === null ? paneHeight : Math.min(paneHeight, Math.max(0, yBaseRaw));
 
-  // Regroupe les barres par couleur dans une petite Map pour minimiser les changements d'état Canvas (`fill()`).
+  // Group bars by color in a small Map to minimize Canvas state changes (`fill()`).
   const byColor = new Map<string, number[]>();
 
-  // Vue dézoomée (moins d'un pixel par barre) : une seule barre par colonne de pixels, la plus éloignée de la base
-  // (audit du 29/11/2026 : 6 000 barres empilées sur 1 600 pixels coûtaient à elles seules ~40 ms par image).
-  // Le sommet affiché reste exact : c'est la barre la plus haute de la colonne, avec sa couleur.
+  // Zoomed-out view (< 1 px per bar): one bar per pixel column, picking the one farthest from the baseline
+  // (2026-11-29 audit: 6,000 bars stacked into 1,600 pixels cost ~40 ms/frame on their own).
+  // The displayed peak remains exact: the tallest bar in the column with its own color.
   if (spacing < 1) {
     let col = NaN;
     let bestDev = -1;
@@ -840,7 +840,7 @@ export function drawHistogramSeries(
   }
 }
 
-// ── 5. BaselineSeries (Funding en escalier / linéaire autour d'une valeur pivot) ──
+// ── 5. BaselineSeries (Stepped / linear funding around a pivot value) ──
 
 export function drawBaselineSeries(
   ctx: CanvasRenderingContext2D,
@@ -926,7 +926,7 @@ export function drawBaselineSeries(
   ctx.setLineDash([]);
 }
 
-// ── 6. Filigrane texte (Watermark) & Marqueurs de série (ex. flèches de redémarrage serveur) ──
+// ── 6. Text Watermark & Series Markers (e.g. server restart arrows) ──
 
 export function drawTextWatermark(ctx: CanvasRenderingContext2D, opts: TextWatermarkOptions, plotWidth: number, paneHeight: number): void {
   if (opts.visible === false || !opts.lines.length || plotWidth <= 40 || paneHeight <= 30) return;

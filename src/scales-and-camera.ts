@@ -1,5 +1,5 @@
-// Échelles Temps/Prix, projections exactes O(1), générateurs de graduations lisibles et caméra cinétique OpenMarket
-// (zoom focalisé sous le curseur, pincement tactile à 2 doigts, inertie exponentielle tau = 220 ms).
+// Time/Price scales, exact O(1) projections, readable tick generators, and OpenMarket kinetic camera
+// (cursor-anchored zoom, 2-finger pinch zoom, exponential inertia tau = 220 ms).
 
 import { lowerBoundF64, type MasterTimeline } from './columnar-data';
 import {
@@ -31,7 +31,7 @@ function fromLog10(u: number): number {
   return u >= minU ? 10 ** u : LOG_FLOOR - (minU - u);
 }
 
-// ── Échelle de Prix (normale, logarithmique, pourcentage, multi-échelles par panneau) ──
+// ── Price Scale (normal, logarithmic, percentage, multi-scale per pane) ──
 
 export interface SeriesAutoscaleSource {
   visible: boolean;
@@ -56,7 +56,7 @@ export class HyperPriceScale implements IPriceScaleApi {
   private uMax = 1;
   private basePrice = 1;
   private hasValidRange = false;
-  /** Plage manuelle figée quand `autoScale === false` (en espace interne transformé). */
+  /** Locked manual range when `autoScale === false` (in transformed internal space). */
   private manualMin = 0;
   private manualMax = 1;
   private hasManual = false;
@@ -100,7 +100,7 @@ export class HyperPriceScale implements IPriceScaleApi {
     if (patch.visible !== undefined) this.opts.visible = patch.visible;
     if (patch.minimumWidth !== undefined) this.opts.minimumWidth = patch.minimumWidth;
     if (this.opts.mode !== prevMode && !this.opts.autoScale && this.hasValidRange) {
-      // Convertit proprement la plage manuelle vers le nouveau mode d'échelle.
+      // Cleanly convert the manual range to the new scale mode.
       const pLo = this.fromInternalWithMode(this.manualMin, prevMode);
       const pHi = this.fromInternalWithMode(this.manualMax, prevMode);
       this.manualMin = Math.min(this.toInternal(pLo), this.toInternal(pHi));
@@ -130,19 +130,19 @@ export class HyperPriceScale implements IPriceScaleApi {
     return this.hasValidRange && this.paneHeight > 0;
   }
 
-  /** Empreinte de la projection prix → pixel : tant qu'elle ne change pas, rien de ce qui en dépend n'a bougé. */
+  /** Fingerprint of the price -> pixel projection: as long as it is unchanged, dependent caches remain valid. */
   projectionKey(): string {
     if (!this.hasValidRange) return '-';
     return `${this.uMin}:${this.uMax}:${this.paneHeight}:${this.opts.mode}:${this.opts.invertScale ? 1 : 0}:${this.basePrice}:${this.opts.scaleMargins.top}:${this.opts.scaleMargins.bottom}`;
   }
 
-  /** Recalcule les bornes `[uMin, uMax]` sur la fenêtre visible (si `autoScale` est actif). */
+  /** Recomputes `[uMin, uMax]` bounds over the visible window (when `autoScale` is active). */
   recompute(sources: readonly SeriesAutoscaleSource[]): void {
     if (!sources.length) {
       this.hasValidRange = false;
       return;
     }
-    // Prix de référence pour le mode Pourcentage : première valeur visible de la première série active.
+    // Reference price for Percentage mode: first visible value of the first active series.
     for (const s of sources) {
       if (!s.visible) continue;
       const first = s.firstVisibleValue();
@@ -193,7 +193,7 @@ export class HyperPriceScale implements IPriceScaleApi {
     this.hasValidRange = true;
   }
 
-  /** Glissement vertical sur l'axe des prix : compresse ou dilate l'échelle autour du centre et passe en manuel. */
+  /** Vertical drag on the price axis: compresses or expands the scale around its center and switches to manual mode. */
   zoomByAxisDrag(deltaY: number): void {
     if (!this.hasValidRange || this.paneHeight <= 10) return;
     const factor = Math.exp(deltaY * 0.0045);
@@ -208,7 +208,7 @@ export class HyperPriceScale implements IPriceScaleApi {
     this.onChanged();
   }
 
-  /** Déplacement vertical libre quand l'échelle est déverrouillée (`autoScale === false`). */
+  /** Free vertical pan when the scale is unlocked (`autoScale === false`). */
   panByPixels(deltaY: number): void {
     if (!this.hasValidRange || this.opts.autoScale) return;
     const innerH = this.innerHeight();
@@ -243,10 +243,10 @@ export class HyperPriceScale implements IPriceScaleApi {
     return this.fromInternal(u);
   }
 
-  /** Génère des graduations lisibles espacées d'au moins ~36 px, formatées selon la série principale ou le mode %. */
+  /** Generates readable ticks spaced at least ~36 px apart, formatted via the primary series or percentage mode. */
   buildTicks(primary: SeriesAutoscaleSource | undefined, customFormatter?: (p: number) => string): PriceTick[] {
     if (!this.hasValidRange || this.paneHeight < 24) return [];
-    // Petits panneaux (volume, CVD, oscillateurs) : graduations plus serrées, sinon il n'en restait qu'une.
+    // Small panes (volume, CVD, oscillators): tighter tick spacing so more than one tick remains visible.
     const maxTicks = clamp(Math.floor(this.paneHeight / (this.paneHeight < 150 ? 26 : 38)), 2, 14);
     const pTop = this.coordinateToPrice(4);
     const pBot = this.coordinateToPrice(this.paneHeight - 4);
@@ -282,9 +282,9 @@ export class HyperPriceScale implements IPriceScaleApi {
       return ticks;
     }
 
-    // Échelle logarithmique sur une grande amplitude : graduations 1 – 2 – 5 par décade, régulières à l'écran. Un pas
-    // linéaire les entassait en haut et laissait le bas de l'axe vide. Sur une amplitude étroite, le pas linéaire
-    // ci-dessous reste le plus lisible.
+    // Logarithmic scale over a wide span: 1 - 2 - 5 ticks per decade, evenly spaced on screen. A linear step
+    // crowded them at the top and left the bottom of the axis empty. On a narrow span, the linear step
+    // below remains more readable.
     if (this.opts.mode === PriceScaleMode.Logarithmic && lo > 0 && hi / lo >= 3) {
       let lastY = Infinity;
       for (let exp = Math.floor(Math.log10(lo)); exp <= Math.ceil(Math.log10(hi)); exp++) {
@@ -302,7 +302,7 @@ export class HyperPriceScale implements IPriceScaleApi {
     }
 
     const minMove = primary?.minMove() ?? 0.01;
-    // Petit panneau : un intervalle de plus, les graduations des bords étant écartées (8 px de marge).
+    // Small pane: add one extra interval since edge ticks are clipped by the 8 px margin.
     const step = niceStep(hi - lo, this.paneHeight < 150 ? maxTicks + 1 : maxTicks, minMove);
     const first = Math.ceil(lo / step) * step;
     let guard = 0;
@@ -348,12 +348,12 @@ function niceStep(span: number, targetCount: number, minMove: number): number {
   const exp = Math.floor(Math.log10(raw));
   const pow = 10 ** exp;
   const frac = raw / pow;
-  // Tolérance de 15 % : un pas idéal de 1,006 × 10ⁿ ne saute plus au double (un petit panneau n'avait qu'une graduation).
+  // 15% tolerance: an ideal step of 1.006 * 10^n no longer jumps to double (a small pane ended up with only one tick).
   const mult = frac <= 1.15 ? 1 : frac <= 2.3 ? 2 : frac <= 2.9 ? 2.5 : frac <= 5.75 ? 5 : 10;
   return Math.max(minMove, mult * pow);
 }
 
-// ── Échelle Temporelle & Caméra Inertielle OpenMarket ──
+// ── Time Scale & OpenMarket Inertial Camera ──
 
 export interface TimeTick {
   index: number;
@@ -368,7 +368,7 @@ export class HyperTimeScale implements ITimeScaleApi {
   private opts: TimeScaleOptions;
   private plotWidth = 0;
   private plotHeight = 26;
-  /** Position de défilement en barres : `rightIndex - (timeline.length - 1)`. */
+  /** Scroll position in bars: `rightIndex - (timeline.length - 1)`. */
   private scrollPos: number;
   private pendingFit = false;
   private pendingRange: LogicalRange | null = null;
@@ -377,10 +377,10 @@ export class HyperTimeScale implements ITimeScaleApi {
   private lastEmittedFrom = NaN;
   private lastEmittedTo = NaN;
 
-  // Physique cinétique (inertie exponentielle de type OpenMarket Pro)
+  // Kinetic physics (OpenMarket Pro-style exponential inertia)
   private velocityPxPerMs = 0;
   private lastInertiaTs = 0;
-  /** Glissement en cours vers une position (retour au direct), et zoom amorti en cours (molette). */
+  /** Active glide toward a target position (return to real-time), and damped zoom in progress (wheel). */
   private glide: { from: number; to: number; start: number } | null = null;
   private zoomGoal: { anchorX: number; spacing: number; last: number } | null = null;
 
@@ -455,8 +455,8 @@ export class HyperTimeScale implements ITimeScaleApi {
   }
 
   onNewBarAppended(): void {
-    // En direct (scrollPos proche du bord droit), `scrollPos` reste constant : la nouvelle bougie glisse dans la vue !
-    // Si l'utilisateur inspecte le passé loin en arrière, on fige la fenêtre historique en décrémentant `scrollPos` de 1.
+    // In live mode (scrollPos near the right edge), `scrollPos` stays constant so the new candle slides into view.
+    // When inspecting historical data further back, keep the historical window fixed by decrementing `scrollPos` by 1.
     if (!this.opts.shiftVisibleRangeOnNewBar || this.scrollPos < -4) {
       this.scrollPos -= 1;
     }
@@ -471,7 +471,7 @@ export class HyperTimeScale implements ITimeScaleApi {
     this.stopInertia();
     this.stopGlide();
     if (animated && this.canAnimate() && Math.abs(position - this.scrollPos) > 0.5) {
-      // Glissement amorti vers la position demandée : l'œil suit le déplacement au lieu de subir un saut.
+      // Damped glide to the target position so the eye tracks the motion instead of seeing a sudden jump.
       this.glide = { from: this.scrollPos, to: position, start: -1 };
       this.onChanged(false);
       return;
@@ -481,7 +481,7 @@ export class HyperTimeScale implements ITimeScaleApi {
     this.onChanged(true);
   }
 
-  /** Retour au direct, en glissant (immédiat si l'utilisateur a demandé moins d'animations, ou hors navigateur). */
+  /** Smoothly glides back to real-time (immediate if reduced motion is preferred or outside a browser). */
   scrollToRealTime(): void {
     this.scrollToPosition(this.opts.rightOffset, true);
   }
@@ -492,7 +492,7 @@ export class HyperTimeScale implements ITimeScaleApi {
     return !matchMedia('(prefers-reduced-motion: reduce)').matches;
   }
 
-  /** Position visée : celle du glissement en cours s'il y en a un (des appuis répétés se cumulent), sinon l'actuelle. */
+  /** Target position: the active glide destination if any (repeated presses accumulate), otherwise current position. */
   scrollTarget(): number {
     return this.glide ? this.glide.to : this.scrollPos;
   }
@@ -502,18 +502,18 @@ export class HyperTimeScale implements ITimeScaleApi {
     this.zoomGoal = null;
   }
 
-  /** Vrai tant qu'un glissement (retour au direct) ou un zoom amorti est en cours : une image de plus est due. */
+  /** True while a glide (return to real-time) or damped zoom is active and another frame is needed. */
   hasActiveMotion(): boolean {
     return this.glide !== null || this.zoomGoal !== null;
   }
 
-  /** Avance les animations d'un pas ; renvoie vrai s'il en reste. */
+  /** Advances active animations by one step; returns true if more frames are needed. */
   stepMotion(nowMs: number): boolean {
     const g = this.glide;
     if (g) {
       if (g.start < 0) g.start = nowMs;
       const k = Math.min(1, (nowMs - g.start) / GLIDE_MS);
-      // Sortie amortie (cubique) : départ vif, arrivée douce.
+      // Cubic ease-out: crisp start, gentle arrival.
       const eased = 1 - (1 - k) ** 3;
       this.scrollPos = g.from + (g.to - g.from) * eased;
       this.clampEdges();
@@ -525,7 +525,7 @@ export class HyperTimeScale implements ITimeScaleApi {
       const dt = z.last < 0 ? 16 : clamp(nowMs - z.last, 1, 50);
       z.last = nowMs;
       const cur = this.opts.barSpacing;
-      // Rapprochement exponentiel (constante de 55 ms) vers l'espacement visé, le point sous le curseur restant fixe.
+      // Exponential approach (55 ms time constant) toward target spacing while keeping the point under the cursor fixed.
       let next = cur * (z.spacing / cur) ** (1 - Math.exp(-dt / ZOOM_TAU_MS));
       if (Math.abs(next / z.spacing - 1) < 0.004) next = z.spacing;
       const before = cur;
@@ -536,8 +536,8 @@ export class HyperTimeScale implements ITimeScaleApi {
   }
 
   /**
-   * Zoom amorti (molette) : l'espacement visé se cumule d'un cran à l'autre et l'affichage le rejoint en quelques
-   * images, autour du point sous le curseur. Sans animation possible, le zoom est appliqué tout de suite.
+   * Damped zoom (mouse wheel): target spacing accumulates across ticks and the view converges over a few
+   * frames around the cursor position. Falls back to immediate zoom when animations are unavailable.
    */
   zoomSmoothAt(anchorX: number, scaleFactor: number): void {
     if (this.timeline.length === 0 || this.plotWidth <= 0) return;
@@ -667,7 +667,7 @@ export class HyperTimeScale implements ITimeScaleApi {
     return this.opts;
   }
 
-  /** Déplacement horizontal en pixels (positif = glissement vers la droite, remonte dans le passé). */
+  /** Horizontal pan in pixels (positive = drag right, moving back into the past). */
   panByPixels(dx: number): void {
     if (this.timeline.length === 0 || this.plotWidth <= 0 || dx === 0) return;
     this.scrollPos -= dx / this.opts.barSpacing;
@@ -675,7 +675,7 @@ export class HyperTimeScale implements ITimeScaleApi {
     this.onChanged(true);
   }
 
-  /** Zoom focalisé : l'indice logique sous `anchorX` reste rigoureusement immobile sous le pointeur ! */
+  /** Anchored zoom: the logical index under `anchorX` stays strictly fixed under the pointer. */
   zoomAtCoordinate(anchorX: number, scaleFactor: number): void {
     if (this.timeline.length === 0 || this.plotWidth <= 0) return;
     this.stopInertia();
@@ -688,7 +688,7 @@ export class HyperTimeScale implements ITimeScaleApi {
     const nextSpacing = clamp(this.opts.barSpacing * scaleFactor, this.opts.minBarSpacing, this.opts.maxBarSpacing);
     if (nextSpacing === this.opts.barSpacing) return;
     this.opts.barSpacing = nextSpacing;
-    // Résout `rightEdge` pour que `logicalToCoordinate(focalLogical) === anchorX`.
+    // Solve for `rightEdge` so that `logicalToCoordinate(focalLogical) === anchorX`.
     const nextRightEdge = focalLogical + (this.plotWidth - anchorX) / nextSpacing;
     const baseIndex = this.timeline.length - 1;
     this.scrollPos = nextRightEdge - 0.5 - baseIndex;
@@ -696,7 +696,7 @@ export class HyperTimeScale implements ITimeScaleApi {
     this.onChanged(true);
   }
 
-  /** Lance la décélération inertielle exponentielle après un lâcher de souris / doigt rapide. */
+  /** Starts exponential inertial deceleration after a fast mouse or touch release. */
   startInertia(velocityPxPerMs: number, nowMs: number): void {
     if (Math.abs(velocityPxPerMs) < 0.08) {
       this.stopInertia();
@@ -714,7 +714,7 @@ export class HyperTimeScale implements ITimeScaleApi {
     return Math.abs(this.velocityPxPerMs) >= 0.02;
   }
 
-  /** Avance d'un pas d'inertie exponentielle (`tau = 220 ms`) ; renvoie vrai si le mouvement continue. */
+  /** Advances exponential inertia (`tau = 220 ms`) by one step; returns true if motion continues. */
   stepInertia(nowMs: number): boolean {
     if (!this.hasActiveInertia()) {
       this.velocityPxPerMs = 0;
@@ -747,20 +747,20 @@ export class HyperTimeScale implements ITimeScaleApi {
     for (const fn of [...this.rangeListeners]) fn(copy);
   }
 
-  /** Rang déjà calculé des graduations, par instant (voir `buildTicks`) ; vidé quand ce dont il dépend change. */
+  /** Cached tick classification by timestamp (see `buildTicks`); cleared when its dependencies change. */
   private readonly tickTypes = new Map<number, { prev: number; type: TickMarkType }>();
   private tickTypesKey = '';
 
-  /** Construit les graduations temporelles sans chevauchement avec hiérarchie Année > Mois > Jour > Heure. */
+  /** Builds non-overlapping time ticks following the Year > Month > Day > Time hierarchy. */
   buildTicks(): TimeTick[] {
     const n = this.timeline.length;
     if (n === 0 || this.plotWidth < 40) return [];
     const r = this.getVisibleLogicalRange();
     if (!r) return [];
-    // Graduations posées sur des instants ronds (16:00, 19:00, minuit, 1er du mois…), pas tous les N rangs : un pas
-    // de temps « lisible » est choisi pour laisser ~86 px entre deux graduations, puis une graduation est posée à la
-    // première bougie de chaque tranche de ce pas. Auparavant, les rangs étaient comptés depuis la première bougie
-    // chargée : l'axe affichait 16:15, 19:15, 22:15 (audit visuel du 29/11/2026).
+    // Place ticks on round timestamps (16:00, 19:00, midnight, 1st of month...), not every N bars: pick a
+    // human-readable time step leaving ~86 px between ticks, then place a tick on the first candle of each
+    // bucket. Counting bars from the first loaded candle previously yielded labels like 16:15, 19:15, 22:15
+    // (visual audit 2026-11-29).
     const minPxGap = 86;
     const spacing = Math.max(0.05, this.opts.barSpacing);
     const barSec = Math.max(1, this.timeline.stepSec);
@@ -770,15 +770,15 @@ export class HyperTimeScale implements ITimeScaleApi {
     const lastBar = Math.min(n - 1, Math.ceil(r.to));
     const ticks: TimeTick[] = [];
     const loc = this.locale();
-    // Décalage horaire local pris au milieu de la vue (un changement d'heure dans la vue décale d'une heure au plus).
+    // Local timezone offset sampled at the middle of the viewport (a DST transition inside the view shifts by at most 1h).
     const times = this.timeline.times;
     const midT = times[Math.min(n - 1, Math.max(0, Math.round((r.from + r.to) / 2)))];
-    // Bougies d'un jour ou plus : elles ouvrent à minuit UTC, les tranches et les ruptures se lisent en UTC.
+    // Daily or higher candles open at midnight UTC, so buckets and boundaries are evaluated in UTC.
     const utc = barSec >= DAY_SEC;
     const tzSec = utc ? 0 : -new Date(midT * 1000).getTimezoneOffset() * 60;
 
-    // Calcul de clé sans allocation `Date` pour tous les pas en secondes/minutes/heures/jours/semaines, et saut
-    // dichotomique direct vers la prochaine borne (`O(K log N)` au lieu de `O(N)` : 0 `new Date()` sur les bougies intermédiaires).
+    // Allocation-free bucket keys (no `Date`) for second/minute/hour/day/week steps, plus direct binary search
+    // jump to the next boundary (`O(K log N)` instead of `O(N)`: zero `new Date()` on intermediate candles).
     const secKeyOf = (t: number): number => {
       if (step.n >= DAY_SEC) {
         const day = Math.floor((t + tzSec) / DAY_SEC);
@@ -836,7 +836,7 @@ export class HyperTimeScale implements ITimeScaleApi {
       const first = Number.isNaN(prevKey);
       prevKey = key;
       const nextI = nextBoundaryIndex(i, key);
-      // La première bougie de la vue n'ouvre une tranche que si elle tombe exactement sur sa borne.
+      // The first candle in the viewport only starts a bucket if it lands right on its boundary.
       if (first && i > 0 && keyAt(i - 1) === key) {
         i = nextI;
         continue;
@@ -846,9 +846,9 @@ export class HyperTimeScale implements ITimeScaleApi {
         i = nextI;
         continue;
       }
-      // Rang de la graduation (année, mois, jour, heure) : gardé par instant. Les mêmes graduations reviennent
-      // d'une image à l'autre pendant un défilement, et les lectures de date en heure locale sont lentes (profil du
-      // 29/11/2026 : un quart du rendu pendant un changement d'unité).
+      // Tick rank (year, month, day, time) cached per timestamp: the same ticks recur frame-to-frame
+      // while panning, and local-time Date reads are expensive (2026-11-29 profile: ~25% of render time
+      // during timeframe switches).
       const prevT = i > 0 ? times[i - 1] : -1;
       const known = this.tickTypes.get(t);
       let tickDate = d;
@@ -863,7 +863,7 @@ export class HyperTimeScale implements ITimeScaleApi {
       const major = markType <= TickMarkType.DayOfMonth;
       const prev = ticks[ticks.length - 1];
       if (prev && x - prev.x < minPxGap * 0.7) {
-        // Trop près de la précédente (trou de cotation, week-end) : la plus importante des deux reste.
+        // Too close to the previous tick (market gap, weekend): keep whichever has higher rank.
         if (markType >= prev.markType) {
           i = nextI;
           continue;
@@ -921,11 +921,11 @@ export class HyperTimeScale implements ITimeScaleApi {
       this.scrollPos = 0;
     }
     if (this.opts.fixLeftEdge) {
-      // Bord gauche `rightEdge - visibleBars >= -0.5` => `scrollPos >= visibleBars - 1 - baseIndex`.
+      // Left edge `rightEdge - visibleBars >= -0.5` => `scrollPos >= visibleBars - 1 - baseIndex`.
       const minScroll = visibleBars - 1 - baseIndex;
       if (this.scrollPos < minScroll) this.scrollPos = minScroll;
     } else {
-      // Garde au moins 2 bougies visibles à l'écran pour ne jamais se perdre dans l'infini vide.
+      // Keep at least 2 candles visible on screen so the user can never pan into empty infinity.
       const minScroll = 2 - 1 - baseIndex;
       const maxScroll = visibleBars - 2;
       this.scrollPos = clamp(this.scrollPos, minScroll, maxScroll);
@@ -933,7 +933,7 @@ export class HyperTimeScale implements ITimeScaleApi {
   }
 }
 
-/** Durée du glissement de retour au direct, et constante de temps du zoom amorti. */
+/** Duration of the return-to-real-time glide, and time constant for damped zoom. */
 const GLIDE_MS = 260;
 const ZOOM_TAU_MS = 55;
 
@@ -943,7 +943,7 @@ interface TimeStep {
 }
 
 const DAY_SEC = 86_400;
-/** Pas « lisibles » de l'axe du temps, du plus fin au plus large, avec leur durée approximative en secondes. */
+/** Human-readable time-axis steps from finest to coarsest, with their approximate duration in seconds. */
 const TIME_STEPS: readonly (TimeStep & { sec: number })[] = [
   ...[1, 2, 5, 10, 15, 30].map(m => ({ unit: 'sec' as const, n: m * 60, sec: m * 60 })),
   ...[1, 2, 3, 4, 6, 12].map(h => ({ unit: 'sec' as const, n: h * 3600, sec: h * 3600 })),
@@ -952,7 +952,7 @@ const TIME_STEPS: readonly (TimeStep & { sec: number })[] = [
   ...[1, 2, 5, 10, 20].map(y => ({ unit: 'year' as const, n: y, sec: y * 365.25 * DAY_SEC })),
 ];
 
-/** Plus petit pas lisible d'au moins `wantedSec` secondes, et jamais plus fin qu'une bougie. */
+/** Smallest readable step of at least `wantedSec` seconds, never finer than one candle. */
 export function pickTimeStep(wantedSec: number, barSec: number): TimeStep {
   const floor = Math.max(wantedSec, barSec);
   for (const s of TIME_STEPS) if (s.sec >= floor) return s;
@@ -979,8 +979,8 @@ function classifyTick(d: Date, prev: Date | null, timeVisible: boolean, secondsV
 }
 
 /**
- * Formateurs de date gardés par langue. `toLocaleTimeString` reconstruit un formateur à chaque appel : sur un axe de
- * 15 graduations redessiné à chaque image, cela prenait 41 % du temps de rendu au défilement (profil du 29/11/2026).
+ * Date formatters cached per locale. `toLocaleTimeString` rebuilds a formatter on every call: across
+ * 15 axis ticks redrawn every frame, that took 41% of pan render time (2026-11-29 profile).
  */
 interface TickFormatters {
   month: Intl.DateTimeFormat;
@@ -997,7 +997,7 @@ function formattersFor(locale: string): TickFormatters {
       try {
         return new Intl.DateTimeFormat(locale, o);
       } catch {
-        // Langue inconnue du navigateur : celle du système.
+        // Unknown browser locale: fall back to the system default.
         return new Intl.DateTimeFormat(undefined, o);
       }
     };
@@ -1013,7 +1013,7 @@ function formattersFor(locale: string): TickFormatters {
   return f;
 }
 
-/** Date et heure de la pastille du réticule (jour, mois, heure, minute), dans la langue donnée. */
+/** Date and time for the crosshair badge (day, month, hour, minute) in the given locale. */
 export function formatCrosshairStamp(timeSec: number, locale: string): string {
   return formattersFor(locale).stamp.format(timeSec * 1000);
 }

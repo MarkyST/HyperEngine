@@ -1,4 +1,4 @@
-// Contexte 2D minimal sans erreur pour les tests unitaires jsdom dépourvus de moteur Canvas natif.
+// Minimal no-error 2D context for jsdom unit tests lacking a native Canvas backend.
 export function createHeadlessCtx2D(canvas: HTMLCanvasElement): CanvasRenderingContext2D {
   const noop = () => {};
   const grad = { addColorStop: noop };
