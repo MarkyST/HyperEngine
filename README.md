@@ -203,6 +203,10 @@ src/
 
 ---
 
-## License
+## License & Attribution
 
-MIT — see [`LICENSE`](./LICENSE).
+Licensed under the **Apache License 2.0** — see [`LICENSE`](./LICENSE) and [`NOTICE`](./NOTICE).
+
+**Mandatory Attribution (`hyperchart.trade`):**
+- Under Section 4(d) of the Apache License 2.0 and the [`NOTICE`](./NOTICE) file, any application, website, or derivative work using HyperEngine must credit **HyperChart** with a visible link to **[https://hyperchart.trade](https://hyperchart.trade)**.
+- **Automatic in-chart attribution:** Every chart created with `createChart()` automatically renders a lightweight, clickable **`hyperchart.trade`** badge in the bottom-left corner (`layout.attributionLogo: true` by default), satisfying the attribution requirement out of the box.

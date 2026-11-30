@@ -16,8 +16,10 @@
   "files": [
     "dist",
     "README.md",
-    "LICENSE"
+    "LICENSE",
+    "NOTICE"
   ],
+  "homepage": "https://hyperchart.trade",
   "keywords": [
     "chart",
     "financial-charts",
@@ -28,10 +30,11 @@
     "ohlc",
     "trading",
     "hyperengine",
+    "hyperchart",
     "m4-lod",
     "typescript"
   ],
-  "license": "MIT",
+  "license": "Apache-2.0",
   "repository": {
     "type": "git",
     "url": "https://github.com/mkytbf-sketch/HyperEngine.git"

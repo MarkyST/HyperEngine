@@ -14,7 +14,7 @@ export function createDefaultChartOptions(initial?: DeepPartial<ChartOptions>): 
       textColor: initial?.layout?.textColor ?? '#AEB7C9',
       fontSize: initial?.layout?.fontSize ?? 12,
       fontFamily: initial?.layout?.fontFamily ?? 'sans-serif',
-      attributionLogo: false,
+      attributionLogo: initial?.layout?.attributionLogo ?? true,
       panes: {
         separatorColor: initial?.layout?.panes?.separatorColor ?? '#262b2e',
         separatorHoverColor: initial?.layout?.panes?.separatorHoverColor ?? 'rgba(63, 184, 240, 0.25)',

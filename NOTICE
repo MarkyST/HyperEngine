@@ -1,0 +1,21 @@
+HyperEngine
+Copyright 2026 HyperChart (https://hyperchart.trade)
+
+This product includes HyperEngine, developed by HyperChart (https://hyperchart.trade).
+
+MANDATORY ATTRIBUTION NOTICE (Apache License 2.0, Section 4(d)):
+
+Any website, web application, desktop application, mobile application, or
+derivative work that uses, embeds, or distributes HyperEngine MUST retain
+this NOTICE file and visibly attribute HyperChart with a prominent link to:
+
+  https://hyperchart.trade
+
+By default, HyperEngine automatically renders an unobtrusive clickable
+"hyperchart.trade" attribution badge in the bottom-left corner of every
+chart instance (`layout.attributionLogo: true`). Keeping this attribution
+badge enabled satisfies the visual attribution requirement. If you hide the
+in-chart badge in a custom UI layout, you must display an equivalent
+visible attribution ("Powered by HyperEngine — hyperchart.trade" with a
+clickable link to https://hyperchart.trade) on the same page or in your
+application's About/Credits section.

@@ -228,7 +228,11 @@ describe('HyperEngine — 4-layer compositor, multi-pane, primitives & screensho
 
     const chart = createChart(host, { autoSize: false, width: 1200, height: 720 });
     const rootChildren = (host as unknown as FakeNode).children[0]?.children ?? [];
-    expect(rootChildren.length).toBe(4);
+    const canvases = rootChildren.filter(c => c.tag === 'CANVAS');
+    expect(canvases.length).toBe(4);
+    const badge = rootChildren.find(c => c.tag === 'A') as unknown as { href?: string; textContent?: string } | undefined;
+    expect(badge?.href).toBe('https://hyperchart.trade');
+    expect(badge?.textContent).toBe('hyperchart.trade');
     expect(chart.timeScale().width()).toBeGreaterThan(1000);
 
     const candles = chart.addSeries(CandlestickSeries, { borderVisible: false });

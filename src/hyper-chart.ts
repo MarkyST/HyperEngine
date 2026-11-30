@@ -66,6 +66,7 @@ function effectiveDpr(): number {
 
 export class HyperChartImpl implements IChartApi {
   readonly rootEl: HTMLDivElement;
+  private readonly attributionEl: HTMLAnchorElement;
   private readonly bgCanvas: HTMLCanvasElement;
   private readonly marketCanvas: HTMLCanvasElement;
   private readonly objectsCanvas: HTMLCanvasElement;
@@ -182,6 +183,33 @@ export class HyperChartImpl implements IChartApi {
     [this.marketCanvas, this.marketCtx] = makeCanvas('hc-layer-market', 2);
     [this.objectsCanvas, this.objectsCtx] = makeCanvas('hc-layer-objects', 3);
     [this.overlayCanvas, this.overlayCtx] = makeCanvas('hc-layer-overlay', 4);
+
+    // Automatic attribution badge for hyperchart.trade (Apache-2.0 NOTICE compliance, zero innerHTML).
+    this.attributionEl = document.createElement('a');
+    this.attributionEl.className = 'hc-attribution-badge';
+    this.attributionEl.href = 'https://hyperchart.trade';
+    this.attributionEl.target = '_blank';
+    this.attributionEl.rel = 'noopener noreferrer';
+    this.attributionEl.textContent = 'hyperchart.trade';
+    this.attributionEl.setAttribute?.('aria-label', 'Powered by HyperEngine — hyperchart.trade');
+    this.attributionEl.title = 'Powered by HyperEngine — hyperchart.trade';
+    const as = this.attributionEl.style;
+    as.position = 'absolute';
+    as.left = '10px';
+    as.bottom = `${TIME_AXIS_HEIGHT + 6}px`;
+    as.zIndex = '5';
+    as.padding = '2px 7px';
+    as.borderRadius = '4px';
+    as.fontSize = '11px';
+    as.fontWeight = '600';
+    as.letterSpacing = '0.02em';
+    as.textDecoration = 'none';
+    as.opacity = '0.72';
+    as.background = 'rgba(15, 20, 32, 0.55)';
+    as.pointerEvents = 'auto';
+    this.syncAttribution();
+    this.rootEl.appendChild(this.attributionEl);
+
     this.container.appendChild(this.rootEl);
 
     this.paneList.push(new InternalPane(0, this));
@@ -343,7 +371,9 @@ export class HyperChartImpl implements IChartApi {
       if (patch.layout.textColor !== undefined) this.opts.layout.textColor = patch.layout.textColor;
       if (patch.layout.fontSize !== undefined) this.opts.layout.fontSize = patch.layout.fontSize;
       if (patch.layout.fontFamily !== undefined) this.opts.layout.fontFamily = patch.layout.fontFamily;
+      if (patch.layout.attributionLogo !== undefined) this.opts.layout.attributionLogo = patch.layout.attributionLogo;
       if (patch.layout.panes) Object.assign(this.opts.layout.panes, patch.layout.panes);
+      this.syncAttribution();
     }
     if (patch.grid) {
       if (patch.grid.vertLines) Object.assign(this.opts.grid.vertLines, patch.grid.vertLines);
@@ -623,6 +653,13 @@ export class HyperChartImpl implements IChartApi {
     const isFr = this.opts.localization.locale.toLowerCase().startsWith('fr');
     const label = isFr ? 'Graphique' : 'Chart'; // i18n-ignore
     this.rootEl.setAttribute?.('aria-label', label);
+  }
+
+  private syncAttribution(): void {
+    const s = this.attributionEl.style;
+    s.display = this.opts.layout.attributionLogo ? 'inline-block' : 'none';
+    s.color = this.opts.layout.textColor;
+    s.fontFamily = this.opts.layout.fontFamily;
   }
 
   /** Geometry and options required by the sub-pane header (`pane-header.ts`). */
