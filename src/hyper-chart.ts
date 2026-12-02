@@ -1343,10 +1343,11 @@ export class HyperChartImpl implements IChartApi {
       return { x: e.clientX - rect.left, y: e.clientY - rect.top };
     };
 
-    const separatorAtY = (y: number): number => {
+    const separatorAtY = (y: number, touch = false): number => {
       if (!this.opts.layout.panes.enableResize) return -1;
+      const tol = touch ? 16 : SEPARATOR_HIT_PX;
       for (let i = 1; i < this.paneList.length; i++) {
-        if (Math.abs(y - this.paneList[i].top) <= SEPARATOR_HIT_PX) return i;
+        if (Math.abs(y - this.paneList[i].top) <= tol) return i;
       }
       return -1;
     };
@@ -1436,8 +1437,27 @@ export class HyperChartImpl implements IChartApi {
       e.preventDefault();
     });
 
+    // Touch state: long press (persistent crosshair, TradingView-style) and custom double-tap on the axes.
+    let longPressTimer: number | null = null;
+    let touchInspect = false;
+    let lastAxisTap: { kind: 'price' | 'time'; t: number; x: number; y: number } | null = null;
+    let lastTouchAxisDblAt = 0;
+
+    const clearLongPress = () => {
+      if (longPressTimer !== null) {
+        window.clearTimeout(longPressTimer);
+        longPressTimer = null;
+      }
+    };
+
+    const emitInspect = (visible: boolean, x = 0, y = 0) => {
+      el.dispatchEvent(new CustomEvent('hc-touch-inspect', { detail: { visible, x, y }, bubbles: true }));
+    };
+
     // Double-click on price axis or time axis: immediate reset to auto-scale / live.
     on('dblclick', e => {
+      // Avoids a double trigger on Android after our custom touch double-tap.
+      if (performance.now() - lastTouchAxisDblAt < 450) return;
       const { x, y } = coordsOf(e);
       const resetCfg =
         typeof this.opts.handleScale === 'boolean' ? this.opts.handleScale : (this.opts.handleScale.axisDoubleClickReset ?? true);
@@ -1454,25 +1474,49 @@ export class HyperChartImpl implements IChartApi {
     });
 
     on('pointerdown', e => {
-      if (e.pointerType === 'touch') {
-        const pt = coordsOf(e);
-        this.activeTouches.set(e.pointerId, pt);
+      clearLongPress();
+      const { x, y } = coordsOf(e);
+      const isTouch = e.pointerType === 'touch';
+
+      if (isTouch) {
+        this.activeTouches.set(e.pointerId, { x, y });
         if (this.activeTouches.size === 2) {
+          if (touchInspect) {
+            touchInspect = false;
+            emitInspect(false);
+          }
+          if (this.activeGesture) {
+            try {
+              el.releasePointerCapture(this.activeGesture.pointerId);
+            } catch {
+              /* capture already released */
+            }
+          }
           const pts = [...this.activeTouches.values()];
           this.lastPinchDist = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y);
           this.activeGesture = null;
           this.timeScaleImpl.stopInertia();
           return;
         }
+        // A tap on the chart while the touch inspection crosshair is frozen closes it cleanly.
+        if (touchInspect) {
+          touchInspect = false;
+          emitInspect(false);
+          if (this.crosshairState.visible) {
+            this.crosshairState = { visible: false, x: 0, y: 0, paneIndex: 0, forced: false };
+            this.markDirty(Dirty.Overlay);
+            const empty: MouseEventParams = { seriesData: new Map() };
+            for (const fn of [...this.crosshairListeners]) fn(empty);
+          }
+        }
       }
       if (e.button !== 0 && e.pointerType === 'mouse') return;
 
       this.timeScaleImpl.stopInertia();
       this.timeScaleImpl.stopGlide();
-      const { x, y } = coordsOf(e);
 
-      // 1) Inter-pane separator.
-      const sep = separatorAtY(y);
+      // 1) Inter-pane separator (hit zone widened to ±16 px for fingers).
+      const sep = separatorAtY(y, isTouch);
       if (sep > 0 && x <= this.widthPx) {
         e.preventDefault();
         el.setPointerCapture(e.pointerId);
@@ -1480,13 +1524,24 @@ export class HyperChartImpl implements IChartApi {
         return;
       }
 
-      // 2) Vertical drag on the right price axis.
+      // 2) Vertical drag on the right price axis (+ touch double-tap -> auto-scale).
       const axisDragCfg =
         typeof this.opts.handleScale === 'boolean' ? this.opts.handleScale : (this.opts.handleScale.axisPressedMouseMove ?? true);
       const allowPriceAxis = typeof axisDragCfg === 'boolean' ? axisDragCfg : (axisDragCfg.price ?? true);
       const allowTimeAxis = typeof axisDragCfg === 'boolean' ? axisDragCfg : (axisDragCfg.time ?? true);
 
       if (x > this.leftAxisW + this.plotW) {
+        if (isTouch) {
+          const now = performance.now();
+          if (lastAxisTap?.kind === 'price' && now - lastAxisTap.t < 320 && Math.hypot(x - lastAxisTap.x, y - lastAxisTap.y) < 28) {
+            lastAxisTap = null;
+            lastTouchAxisDblAt = now;
+            const p = paneAtY(y);
+            p?.scales.get('right')?.applyOptions({ autoScale: true });
+            return;
+          }
+          lastAxisTap = { kind: 'price', t: now, x, y };
+        }
         if (!allowPriceAxis) return;
         const p = paneAtY(y);
         const sc = p?.scales.get('right');
@@ -1498,8 +1553,18 @@ export class HyperChartImpl implements IChartApi {
         return;
       }
 
-      // 3) Horizontal drag on the bottom time axis.
+      // 3) Horizontal drag on the bottom time axis (+ touch double-tap -> back to live).
       if (this.opts.timeScale.visible && y > this.heightPx - TIME_AXIS_HEIGHT) {
+        if (isTouch) {
+          const now = performance.now();
+          if (lastAxisTap?.kind === 'time' && now - lastAxisTap.t < 320 && Math.hypot(x - lastAxisTap.x, y - lastAxisTap.y) < 28) {
+            lastAxisTap = null;
+            lastTouchAxisDblAt = now;
+            this.timeScaleImpl.scrollToRealTime();
+            return;
+          }
+          lastAxisTap = { kind: 'time', t: now, x, y };
+        }
         if (!allowTimeAxis) return;
         e.preventDefault();
         el.setPointerCapture(e.pointerId);
@@ -1507,11 +1572,25 @@ export class HyperChartImpl implements IChartApi {
         return;
       }
 
-      // 4) Inertial pan in the plot area (capture deferred beyond 3 px so simple clicks pass through).
+      // 4) Inertial pan in the plot area + long-press timer (300 ms) for the touch crosshair.
+      if (isTouch && this.activeTouches.size === 1) {
+        const pid = e.pointerId;
+        longPressTimer = window.setTimeout(() => {
+          longPressTimer = null;
+          if (!this.activeTouches.has(pid) || this.activeTouches.size !== 1) return;
+          if (this.activeGesture?.kind === 'pan' && this.activeGesture.started) return;
+          touchInspect = true;
+          this.activeGesture = null;
+          const pt = this.activeTouches.get(pid)!;
+          this.updateCrosshairFromPointer(pt.x, pt.y);
+          emitInspect(true, pt.x, pt.y);
+        }, 300);
+      }
+
       const allowPan =
         typeof this.opts.handleScroll === 'boolean'
           ? this.opts.handleScroll
-          : e.pointerType === 'touch'
+          : isTouch
             ? (this.opts.handleScroll.horzTouchDrag ?? true)
             : (this.opts.handleScroll.pressedMouseMove ?? true);
       if (!allowPan) return;
@@ -1536,7 +1615,13 @@ export class HyperChartImpl implements IChartApi {
       // Two-finger pinch on touchscreens.
       if (e.pointerType === 'touch' && this.activeTouches.has(e.pointerId)) {
         this.activeTouches.set(e.pointerId, { x, y });
+        if (touchInspect && this.activeTouches.size === 1) {
+          this.updateCrosshairFromPointer(x, y);
+          emitInspect(true, x, y);
+          return;
+        }
         if (this.activeTouches.size === 2) {
+          clearLongPress();
           const allowPinch = typeof this.opts.handleScale === 'boolean' ? this.opts.handleScale : (this.opts.handleScale.pinch ?? true);
           if (allowPinch) {
             const pts = [...this.activeTouches.values()];
@@ -1572,7 +1657,8 @@ export class HyperChartImpl implements IChartApi {
           return;
         }
         if (g.kind === 'pan') {
-          if (!g.started && Math.hypot(x - g.startX, y - g.startY) > 3) {
+          if (!g.started && Math.hypot(x - g.startX, y - g.startY) > (e.pointerType === 'touch' ? 8 : 3)) {
+            clearLongPress();
             g.started = true;
             try {
               el.setPointerCapture(e.pointerId);
@@ -1599,14 +1685,14 @@ export class HyperChartImpl implements IChartApi {
             if (sc && !sc.options().autoScale && allowVertTouch && dy !== 0) {
               sc.panByPixels(dy);
             }
-            this.updateCrosshairFromPointer(x, y);
+            if (e.pointerType !== 'touch') this.updateCrosshairFromPointer(x, y);
             return;
           }
         }
       }
 
       // Free hover: resize cursor for inter-pane separators or axes, and crosshair update.
-      const sep = x <= this.widthPx ? separatorAtY(y) : -1;
+      const sep = x <= this.widthPx ? separatorAtY(y, e.pointerType === 'touch') : -1;
       if (sep !== this.hoveredSeparator) {
         this.hoveredSeparator = sep;
         this.markDirty(Dirty.Market);
@@ -1626,13 +1712,40 @@ export class HyperChartImpl implements IChartApi {
         el.style.cursor = '';
       }
 
-      this.updateCrosshairFromPointer(x, y);
+      if (e.pointerType !== 'touch') this.updateCrosshairFromPointer(x, y);
     });
 
     const endGesture = (e: PointerEvent) => {
+      clearLongPress();
       if (e.pointerType === 'touch') {
+        const wasPinch = this.activeTouches.size >= 2;
         this.activeTouches.delete(e.pointerId);
         if (this.activeTouches.size < 2) this.lastPinchDist = 0;
+        // Two fingers -> one finger: resume panning from the remaining finger without a jump.
+        if (wasPinch && this.activeTouches.size === 1) {
+          const [remId, remPt] = [...this.activeTouches.entries()][0];
+          const pane = paneAtY(remPt.y);
+          this.activeGesture = {
+            kind: 'pan',
+            pointerId: remId,
+            startX: remPt.x,
+            startY: remPt.y,
+            lastX: remPt.x,
+            lastY: remPt.y,
+            lastTs: performance.now(),
+            vx: 0,
+            started: true,
+            paneIdx: pane?.index ?? 0,
+          };
+          return;
+        }
+        // End of a touch outside inspection: clear the crosshair (pointerleave does not always fire on iOS).
+        if (!touchInspect && this.activeTouches.size === 0 && this.crosshairState.visible) {
+          this.crosshairState = { visible: false, x: 0, y: 0, paneIndex: 0, forced: false };
+          this.markDirty(Dirty.Overlay);
+          const empty: MouseEventParams = { seriesData: new Map() };
+          for (const fn of [...this.crosshairListeners]) fn(empty);
+        }
       }
       const g = this.activeGesture;
       if (!g || g.pointerId !== e.pointerId) return;
